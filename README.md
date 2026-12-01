@@ -14,13 +14,20 @@ Play: https://dorondo0000.github.io/fuse-crystal/
 - **Online 1v1 (P2P)** — public room list or private room (code / `?room=CODE` link), nickname, one-line chat
 - **Score Attack** (2 min, garbage keeps dripping in) · **Daily Challenge** (same date-based seed for everyone) · **vs Bot** (3 levels) · Practice · Watch bots
 - Local records (best score, today's best, best hit, vs-bot W/L) in `localStorage`. English by default, Korean toggle.
+- **Online leaderboard** for Daily Challenge (per day) and Score Attack (all-time), best entry per player.
 
 ## Structure
 - `/*LOGIC-BEGIN*/ ~ /*LOGIC-END*/`: pure, deterministic game logic (60 tick fixed step, seeded RNG, `Match.input(p, action, tick)` input queue) + `Lockstep` (inputs scheduled 8 ticks ahead and exchanged, simulation only advances to the tick both sides' inputs are known, state hash compared every 60 ticks).
 - Below that: rendering, input, sound, i18n, networking (reads logic state only).
 - Online: PeerJS (WebRTC data channel). Only signaling uses the public PeerJS server; game data goes peer-to-peer.
 - Public room lobby without a server: one of the players on the main menu holds a fixed PeerJS id (`fusecrystal-lobby-v1`) and keeps the room list; if they leave, another player takes over within ~10s.
-- Tuning knobs are in `CFG` at the top of the logic block.
+- Tuning knobs are in `CFG` at the top of the logic block. Bump `LOGIC_VER` whenever rules change, then redeploy the server.
+
+## Leaderboard server (`server/`)
+Cloudflare Worker + D1 — `https://fusecrystal.dorondo0000.workers.dev`
+- `GET /top?board=score|daily:YYYYMMDD&limit=20&pid=...` · `POST /submit {ver,board,seed,nick,pid,score,log}`
+- Anti-cheat: the client sends its input log; the Worker **replays the whole game with the exact same logic code** (`server/build.mjs` extracts the LOGIC block from `index.html` into `logic.gen.js`) and only stores the score if it matches. A 2-minute replay takes ~2–3 ms of CPU.
+- Deploy: `cd server && node build.mjs && wrangler deploy` (schema: `wrangler d1 execute fusecrystal --remote --file=schema.sql`)
 
 ## Tests
 ```

@@ -64,7 +64,12 @@ b{color:#ffc53d}
 .hud{position:fixed;top:max(6px,env(safe-area-inset-top));right:6px;z-index:1;display:none;gap:6px}
 .hud button{padding:6px 11px;font-size:18px;background:#1c2340cc;box-shadow:none}
 .hud.mid{right:auto;left:50%;transform:translateX(-50%)}
-#pause{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(4,6,14,.72);z-index:4}
+#pause,#lb{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(4,6,14,.72);z-index:4}
+.lbbox{width:min(420px,92vw);max-height:90vh}.lbbox .seg{align-self:center}
+#lbList{display:flex;flex-direction:column;gap:4px;overflow:auto;max-height:52vh;text-align:left}
+.lbrow{display:grid;grid-template-columns:38px 1fr auto;gap:8px;align-items:center;padding:7px 10px;border-radius:9px;background:rgba(0,0,0,.25);font-weight:700}
+.lbrow .r{color:#8fa0d8}.lbrow .s{color:#ffe25a;font-variant-numeric:tabular-nums}.lbrow.me{outline:2px solid #4fd8ff;background:rgba(79,216,255,.12)}
+.lbrow:nth-child(1) .r{color:#ffd257}.lbrow:nth-child(2) .r{color:#d8e0f0}.lbrow:nth-child(3) .r{color:#e0a070}
 .pbox{display:flex;flex-direction:column;gap:11px;width:min(320px,86vw);background:linear-gradient(180deg,rgba(30,38,78,.97),rgba(15,20,42,.97));border:1px solid #34437c;border-radius:18px;padding:20px;box-shadow:0 16px 40px rgba(0,0,0,.55);text-align:center}
 .ptitle{font-size:28px;font-weight:900;letter-spacing:2px;color:#ffe25a}
 #chatBar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));z-index:3;display:none;flex-wrap:wrap;gap:6px;width:min(480px,94vw);
@@ -75,6 +80,9 @@ b{color:#ffc53d}
 <div class="hud" id="hud"><button id="cbtn" aria-label="chat">💬</button><button id="sbtn" aria-label="sound">🔊</button><button id="mbtn" aria-label="menu">☰</button></div>
 <form id="chatBar" autocomplete="off"><div class="quick"><button type="button" data-i="q1"></button><button type="button" data-i="q2"></button><button type="button" data-i="q3"></button><button type="button" data-i="q4"></button><button type="button">😱</button><button type="button">🔥</button></div>
 <input id="chatIn" maxlength="40" data-ph="chatPh"><button class="main" data-i="send"></button></form>
+<div id="lb"><div class="pbox lbbox"><div class="ptitle">🏆 <span data-i="leaderboard"></span></div>
+<span class="seg" id="lbSeg"><button data-b="daily" data-i="lbDaily"></button><button data-b="score" data-i="lbScore"></button></span>
+<div id="lbList"></div><div class="small" id="lbMe"></div><button class="big sec" id="lbClose" data-i="close"></button></div></div>
 <div id="pause"><div class="pbox"><div class="ptitle" id="pTitle"></div><div class="small" id="pNote"></div>
 <button class="big main" id="pResume" data-i="resume"></button><button class="big sec" id="pRestart" data-i="restart"></button>
 <button class="big sec" id="pSound"></button><button class="big sec" id="pQuit"></button></div></div>
@@ -96,7 +104,7 @@ b{color:#ffc53d}
  <div class="ttl"><span data-i="soloTitle"></span></div>
  <div class="g3"><button class="big main" data-mode="score" data-i="scoreAttack"></button><button class="big sec" data-mode="daily" data-i="daily"></button><button class="big sec" data-mode="bot" data-i="vsBot"></button></div>
  <div class="opts"><span data-i="botLvl"></span><span class="seg" id="lvlSeg"><button data-l="0" data-i="easy"></button><button data-l="1" data-i="normal"></button><button data-l="2" data-i="hard"></button></span>
-  <button class="sec sm" data-mode="solo" data-i="practice"></button><button class="sec sm" data-mode="demo" data-i="watch"></button></div>
+  <button class="sec sm" data-mode="solo" data-i="practice"></button><button class="sec sm" data-mode="demo" data-i="watch"></button><button class="main sm" id="bLb">🏆 <span data-i="leaderboard"></span></button></div>
  <div id="recLine"></div>
 </div>
 <div class="opts"><button class="sec sm" id="sbtn2"></button><button class="sec sm" id="langBtn"></button></div>
@@ -114,7 +122,7 @@ const CFG={W:8,H:10,COLORS:5,
   LAND_CAP:7,CHAIN_BONUS:.15,T_RECOVER0:12,           // 한 번에 떨어지는 방해 상한(원콤 방지), 연쇄 덩어리당 보너스, 공격 0 점화의 짧은 경직
   SD_START:5520,SD_EVERY:480,SD_RAMP:1200,SD_ATK:.25,  // 서든데스: 1:30부터 8초마다 양쪽에 방해 2개(20초마다 +1), 공격력 ×1.25에서 20초마다 +0.25
   T_SCORE:7200,DRIP_START:900,DRIP_EVERY:900,DRIP_RAMP:2400};// 스코어 어택: 2분, 15초부터 15초마다 방해 2개(+40초마다 +1) // 시간 단위: tick(1/60초). T_START: 시작 카운트다운(이전 입력 무시). G_LIMIT: 판 위 방해 조각 한도(패배)
-const EMPTY=0,TILE=1,CRYS=2;
+const EMPTY=0,TILE=1,CRYS=2,LOGIC_VER=1; // LOGIC_VER: 규칙이 바뀌면 올림(순위표 서버 재검증과 맞춰야 함)
 
 class RNG{constructor(s){this.s=(s>>>0)||1}
   next(){let t=(this.s=(this.s+0x6D2B79F5)>>>0);t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}
@@ -142,6 +150,12 @@ function listMoves(cells){const{W,H}=CFG,out=[];
       let t=cells[i];cells[i]=cells[j];cells[j]=t;const m=findMatches(cells);t=cells[i];cells[i]=cells[j];cells[j]=t;
       if(m.size)out.push({a:i,b:j,m})}}
   return out}
+
+// 매치가 생기는 스왑이 하나라도 있는지(찾으면 바로 끝냄 — listMoves().length>0 과 같은 결과, 훨씬 빠름)
+function hasMove(cells){const{W,H}=CFG;for(let i=0;i<W*H;i++){if(cells[i].k!==TILE)continue;const c=i%W,r=(i/W)|0;
+    for(const j of[c<W-1?i+1:-1,r<H-1?i+W:-1]){if(j<0||cells[j].k!==TILE||cells[j].c===cells[i].c)continue;
+      let t=cells[i];cells[i]=cells[j];cells[j]=t;const ok=findMatches(cells).size>0;t=cells[i];cells[i]=cells[j];cells[j]=t;if(ok)return true}}
+  return false}
 
 // 덩어리 = 같은 색 결정의 연결 성분 (저장하지 않고 매번 유도 → 낙하·분리·병합이 자동 처리됨)
 function computeBlobs(cells){const N=cells.length,id=new Int16Array(N).fill(-1),blobs=[];
@@ -203,10 +217,10 @@ class Board{
   recover(){const ch=this.held;this.held=null;if(ch){this.outbox+=ch.attack;this.stats.score+=ch.score;this.events.push({type:'chainEnd',ch})}this.set('RECOVER',ch&&ch.attack>0?CFG.T_RECOVER:CFG.T_RECOVER0)}
   toIdle(){this.clearDy();this.swapA=this.swapB=-1;this.set('IDLE',0);this.checkStuck()}
   lose(){this.dead=true;this.state='DEAD';this.events.push({type:'lose'})}
-  checkStuck(){if(listMoves(this.cells).length){this.noMoves=false;return}this.noMoves=true;
+  checkStuck(){if(hasMove(this.cells)){this.noMoves=false;return}this.noMoves=true;
     if(this.cells.some(x=>x.k===CRYS))return; // 결정이 있으면 점화·1칸 이동으로 풀어야 함
     for(let k=0;k<40;k++){for(const x of this.cells)if(x.k===TILE)x.c=this.rng.int(CFG.COLORS);
-      if(findMatches(this.cells).size===0&&listMoves(this.cells).length){this.noMoves=false;this.ver++;this.events.push({type:'shuffle'});return}}
+      if(findMatches(this.cells).size===0&&hasMove(this.cells)){this.noMoves=false;this.ver++;this.events.push({type:'shuffle'});return}}
     this.lose()}
   // 방해 = 색깔 있는 1칸 결정 덩어리. 열마다 맨 위 타일 자리에 떨어진다
   land(n){const{W,H}=CFG,tiles=this.cells.filter(x=>x.k===TILE).length,put=Math.min(n,tiles);let order=[],placed=0,maxR=0;const landed=[];
@@ -331,6 +345,9 @@ const I18N={
   full:'That room is full — pick another',err:e=>`Error: ${e}`,copied:'Link copied! Send it to your opponent',shareText:(n,c)=>`${n}'s room · code ${c}`,
   leave:'Leaving will disconnect the online match. Leave?',paused:'PAUSED',menuTitle:'MENU',onlineNote:'Online matches don\'t pause — the game keeps running.',
   resume:'Resume',restart:'Restart',quit:'Main menu',quitOnline:'Leave match',
+  leaderboard:'Leaderboard',lbDaily:'Today\'s Daily',lbScore:'Score Attack',close:'Close',lbEmpty:'No scores yet — be the first!',lbLoading:'Loading…',
+  lbErr:'Couldn\'t load the leaderboard',lbMe:(r,n,s)=>`You: #${r} of ${n} · ${s.toLocaleString()}`,lbNone:'Play to get on the board!',
+  lbSending:'Submitting score…',lbRank:(r,n,imp)=>imp?`🏆 #${r} of ${n} on the leaderboard!`:`Your best stays #${r} of ${n}`,lbFail:'Couldn\'t submit score (offline?)',lbVer:'Refresh the page to submit scores',
   tips:{start:'Matched tiles don\'t vanish — they crystallize. Grow crystals, then detonate them at once!',
    cryst:'Crystallized! Another same-color 3-match next to it grows the blob (6 cells ×2, 9 ×4).',
    fuse:'⚡ Touching crystals of different colors blow up together. Hold to preview, release to ignite.',
@@ -366,6 +383,9 @@ const I18N={
   full:'방이 이미 찼어요. 다른 방을 골라 주세요',err:e=>`오류: ${e}`,copied:'링크 복사됨! 상대에게 보내세요',shareText:(n,c)=>`${n}의 방 · 코드 ${c}`,
   leave:'나가면 온라인 연결이 끊겨요. 나갈까요?',paused:'일시정지',menuTitle:'메뉴',onlineNote:'온라인 대전은 멈추지 않고 계속 진행돼요.',
   resume:'계속하기',restart:'다시 시작',quit:'메인 화면으로',quitOnline:'대전 나가기',
+  leaderboard:'순위표',lbDaily:'오늘의 챌린지',lbScore:'스코어 어택',close:'닫기',lbEmpty:'아직 기록이 없어요. 첫 기록의 주인공이 되세요!',lbLoading:'불러오는 중…',
+  lbErr:'순위표를 불러오지 못했어요',lbMe:(r,n,s)=>`내 순위: ${n}명 중 ${r}위 · ${s.toLocaleString()}`,lbNone:'한 판 하면 여기에 올라가요!',
+  lbSending:'점수 등록 중…',lbRank:(r,n,imp)=>imp?`🏆 순위표 ${n}명 중 ${r}위!`:`내 최고 기록은 그대로 ${n}명 중 ${r}위`,lbFail:'점수 등록 실패 (오프라인?)',lbVer:'새로고침해야 점수가 등록돼요',
   tips:{start:'맞춘 타일은 사라지지 않고 굳는다. 결정을 키워서 한 번에 터뜨리자!',
    cryst:'굳었다! 그 옆에 같은 색 3매치를 또 하면 덩어리가 커진다 (6칸 ×2 · 9칸 ×4)',
    fuse:'⚡ 다른 색 결정이 닿으면 같이 터진다. 누르면 미리보기, 떼면 점화',
@@ -383,6 +403,22 @@ let NICK=clean(localStorage.getItem('fc_nick')||'',10).trim()||('Crystal'+(100+M
 const ui={sel:null,down:null,hover:null};
 const fx={parts:[],rings:[],flashes:[],pops:[],orbs:[],shake:0,flash:[0,0],chat:[null,null]};
 const qs=new URLSearchParams(location.search);
+// --- 온라인 순위표 (Cloudflare Worker + D1). 서버가 입력 기록으로 판을 다시 돌려 점수를 검증 ---
+const API='https://fusecrystal.dorondo0000.workers.dev';
+const PID=localStorage.getItem('fc_pid')||(()=>{const v='p'+[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('fc_pid',v);return v})();
+let recLog=[],sub=null; // recLog: 스코어 모드 입력 기록 [tick,0=swap|1=ignite,a,b] / sub: 등록 상태
+async function submitScore(){const b=match.boards[0],tok=match;if(b.stats.score<=0||qs.has('nosubmit'))return;sub={st:'sending'};
+  try{const r=await fetch(API+'/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ver:LOGIC_VER,board:mode==='daily'?'daily:'+seedVal:'score',seed:seedVal,nick:NICK,pid:PID,score:b.stats.score,log:recLog})});
+    const j=await r.json();if(match!==tok)return;sub=r.ok?{st:'ok',...j}:{st:j.error==='version'?'ver':'fail'}}catch(e){if(match===tok)sub={st:'fail'}}}
+let lbBoard='daily';
+async function openLB(which){if(which)lbBoard=which;$('lb').style.display='flex';for(const b of $('lbSeg').children)b.classList.toggle('on',b.dataset.b===lbBoard);
+  const el=$('lbList');el.textContent='';$('lbMe').textContent=t('lbLoading');const board=lbBoard==='daily'?'daily:'+today():'score',want=lbBoard;
+  try{const j=await(await fetch(`${API}/top?board=${board}&limit=30&pid=${PID}`)).json();if(want!==lbBoard)return;
+    if(!j.top||!j.top.length){const d=document.createElement('div');d.className='empty';d.textContent=t('lbEmpty');el.appendChild(d)}
+    (j.top||[]).forEach((r,k)=>{const row=document.createElement('div');row.className='lbrow'+(j.me&&j.me.rank===k+1?' me':'');
+      const a=document.createElement('span'),n=document.createElement('span'),sc=document.createElement('span');a.className='r';a.textContent='#'+(k+1);n.textContent=r.nick;sc.className='s';sc.textContent=(+r.score).toLocaleString();
+      row.append(a,n,sc);el.appendChild(row)});
+    $('lbMe').textContent=j.me?t('lbMe',j.me.rank,j.total,j.me.score):t('lbNone')}catch(e){if(want===lbBoard)$('lbMe').textContent=t('lbErr')}}
 const isScore=()=>mode==='score'||mode==='daily';
 
 // --- 기록 (localStorage) ---
@@ -390,7 +426,7 @@ const today=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1
 const REC=Object.assign({best:0,hit:0,dDate:0,dBest:0,bot:[[0,0],[0,0],[0,0]],on:[0,0]},JSON.parse(localStorage.getItem('fc_rec')||'{}'));
 function saveRec(){localStorage.setItem('fc_rec',JSON.stringify(REC))}
 function todayBest(){return REC.dDate===today()?REC.dBest:0}
-function recordEnd(){const me=meIdx();if(me<0)return;const b=match.boards[me];newRec=false;REC.hit=Math.max(REC.hit,b.stats.best);
+function recordEnd(){const me=meIdx();if(me<0)return;const b=match.boards[me];newRec=false;REC.hit=Math.max(REC.hit,b.stats.best);if(isScore())submitScore();
   if(mode==='bot')REC.bot[lvl][match.winner===me?0:1]++;else if(mode==='online')REC.on[match.winner===me?0:1]++;
   else if(mode==='score'){if(b.stats.score>REC.best){REC.best=b.stats.score;newRec=true}}
   else if(mode==='daily'){if(REC.dDate!==seedVal){REC.dDate=seedVal;REC.dBest=0}if(b.stats.score>REC.dBest){REC.dBest=b.stats.score;newRec=true}}
@@ -619,7 +655,9 @@ function drawResult(){const v=LAY.vw,h=LAY.vh,a=Math.min(1,(frameT-endT)/25);ctx
   if(isScore()){const b=match.boards[0],best=mode==='daily'?todayBest():REC.best;ctx.font='900 34px sans-serif';ctx.fillStyle=match.timeUp?'#ffffff':'#ff7a7a';ctx.fillText(match.timeUp?t('timeUp'):t('topOut'),v/2,y+40);
     ctx.font='900 50px sans-serif';ctx.fillStyle='#ffe25a';ctx.fillText(b.stats.score.toLocaleString(),v/2,y+96);
     ctx.font='bold 16px sans-serif';ctx.fillStyle=newRec?'#ff7ad9':'#c8cee6';ctx.fillText(newRec?t('newRec'):`${t('bestScore')} ${best.toLocaleString()}`,v/2,y+140);
-    ctx.font='13px sans-serif';ctx.fillStyle='#9aa3c0';ctx.fillText(t('best',b.stats.best,b.stats.chains),v/2,y+168)}
+    ctx.font='13px sans-serif';ctx.fillStyle='#9aa3c0';ctx.fillText(t('best',b.stats.best,b.stats.chains),v/2,y+168);
+    if(sub){ctx.font='bold 15px sans-serif';ctx.fillStyle=sub.st==='ok'?(sub.improved?'#ffe25a':'#c8cee6'):sub.st==='sending'?'#9aa3c0':'#ff8a8a';
+      ctx.fillText(sub.st==='ok'?t('lbRank',sub.rank,sub.total,sub.improved):sub.st==='sending'?t('lbSending'):sub.st==='ver'?t('lbVer'):t('lbFail'),v/2,y+196,CW-20)}}
   else{ctx.font='900 46px sans-serif';ctx.fillStyle=w===me?'#ffe25a':(me<0||w===2)?'#ffffff':'#ff7a7a';
     ctx.fillText(w===2?t('draw'):me<0?t('wins',nameOf(w)):w===me?t('victory'):t('defeat'),v/2,y+48);
     ctx.font='13px sans-serif';ctx.fillStyle='#9aa3c0';ctx.fillText(t('secs',Math.floor(match.tick/60)),v/2,y+82);const cols=t('cols');
@@ -662,7 +700,7 @@ function loop(now){acc+=Math.min(200,now-last);last=now;
   render();requestAnimationFrame(loop)}
 
 // --- input: 마우스·터치 공통 (pointer events) ---
-function act(p,a){if(!match||match.tick<CFG.T_START)return;if(mode==='online'){if(NET.ls&&!NET.lost)NET.ls.local(a)}else match.input(p,a)}
+function act(p,a){if(!match||match.tick<CFG.T_START)return;if(mode==='online'){if(NET.ls&&!NET.lost)NET.ls.local(a)}else{if(isScore())recLog.push(a.t==='swap'?[match.tick,0,a.a,a.b]:[match.tick,1,a.i,0]);match.input(p,a)}}
 function loc(ev,p){const r=cv.getBoundingClientRect(),l=LAY.P[p];return[((ev.clientX-r.left)/scale-l.x)/l.s,((ev.clientY-r.top)/scale-l.y)/l.s]}
 function hit(ev){for(let p=0;p<2;p++){if(isScore()&&p===1)continue;const[x,y]=loc(ev,p),c=Math.floor((x-LBX)/CS),r=Math.floor((y-LBY)/CS);if(c>=0&&c<NW&&r>=0&&r<NH)return{p,i:r*NW+c,x,y}}return{p:-1}}
 function dirFrom(i,dx,dy){const c=i%NW,r=(i/NW)|0;if(Math.abs(dx)>Math.abs(dy)){if(dx>0&&c<NW-1)return i+1;if(dx<0&&c>0)return i-1}else{if(dy>0&&r<NH-1)return i+NW;if(dy<0&&r>0)return i-NW}return-1}
@@ -686,7 +724,7 @@ addEventListener('pointerup',ev=>{const d=ui.down;ui.down=null;if(ev.pointerType
   const h=hit(ev),b=match.boards[d.p];if(h.p===d.p&&b.cells[h.i].k===CRYS){const f=b.info();if(f.id[h.i]===f.id[d.i])act(d.p,{t:'ignite',i:h.i})}});
 addEventListener('pointercancel',()=>{ui.down=null;ui.hover=null});
 addEventListener('keydown',ev=>{ensureAudio();const typing=ev.target&&ev.target.tagName==='INPUT';
-  if(ev.code==='Escape'){if($('chatBar').style.display==='flex'){showChat(false);return}if(pauseOpen())closePause();else openPause();return}
+  if(ev.code==='Escape'){if($('chatBar').style.display==='flex'){showChat(false);return}if($('lb').style.display==='flex'){$('lb').style.display='none';return}if(pauseOpen())closePause();else openPause();return}
   if(pauseOpen())return;
   if(typing||!match||mode==='attract')return;
   if(mode==='online'){if(ev.key==='Enter'){ev.preventDefault();showChat(true)}return}
@@ -784,7 +822,7 @@ function renderRooms(){const el=$('roomList');el.textContent='';const mine=NET.r
 const seedIn=$('seed');
 function randSeed(){return 100000+Math.floor(R()*900000)}
 seedIn.value='';seedIn.placeholder='random';
-function start(m,seed){mode=m;seedVal=seed;endT=0;newRec=false;bots=[];humans=[];
+function start(m,seed){mode=m;seedVal=seed;endT=0;newRec=false;bots=[];humans=[];recLog=[];sub=null;
   match=new Match(seed,isScore()?{score:true}:m==='solo'?{}:{sd:true});
   if(m==='bot'){humans=[0];bots=[new Bot(1,lvl)]}else if(m==='online')humans=[NET.me];
   else if(m==='demo'||m==='attract'){const L2=m==='attract'?2:lvl;bots=[new Bot(0,L2),new Bot(1,L2)]}else humans=[0];
@@ -838,7 +876,9 @@ if(!qs.has('shot')&&!qs.has('nolobby'))lobbyStart();
 if(qs.has('room')){const code=qs.get('room');$('code').value=code;if(!qs.has('bot'))history.replaceState(null,'',location.pathname);joinRoom(code)}
 else if(qs.has('host'))hostRoom();
 if(qs.has('demo')){start('demo',+qs.get('seed')||12345);lvl=+(qs.get('lvl')||2);bots=[new Bot(0,lvl),new Bot(1,lvl)];if(qs.has('me')){humans=[0];resize()}}
-if(qs.has('mode')){const m=qs.get('mode');start(m,m==='daily'?today():+qs.get('seed')||randSeed());if(qs.has('autobot')){bots=[new Bot(0,2)]}}
+$('bLb').onclick=()=>openLB();$('lbClose').onclick=()=>{$('lb').style.display='none'};
+$('lbSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>openLB(b.dataset.b));
+if(qs.has('mode')){const m=qs.get('mode');start(m,m==='daily'?today():+qs.get('seed')||randSeed());if(qs.has('autobot')){const bt=new Bot(0,2);bt.out=(mm,a)=>{if(isScore())recLog.push(a.t==='swap'?[mm.tick,0,a.a,a.b]:[mm.tick,1,a.i,0]);mm.input(0,a)};bots=[bt]}}
 if(qs.has('shot')){menu.style.display='none';hud.style.display='none'}
 if(match&&qs.has('ff')){const ff=+qs.get('ff'); // 디버그: ?demo&ff=틱 빨리감기(&burn=연쇄 중간)
   const stepT=()=>{for(const bt of bots)bt.think(match);stepOnce()};while(match.tick<ff&&match.winner<0)stepT();
