@@ -64,6 +64,9 @@ b{color:#ffc53d}
 .hud{position:fixed;top:max(6px,env(safe-area-inset-top));right:6px;z-index:1;display:none;gap:6px}
 .hud button{padding:6px 11px;font-size:18px;background:#1c2340cc;box-shadow:none}
 .hud.mid{right:auto;left:50%;transform:translateX(-50%)}
+#pause{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(4,6,14,.72);z-index:4}
+.pbox{display:flex;flex-direction:column;gap:11px;width:min(320px,86vw);background:linear-gradient(180deg,rgba(30,38,78,.97),rgba(15,20,42,.97));border:1px solid #34437c;border-radius:18px;padding:20px;box-shadow:0 16px 40px rgba(0,0,0,.55);text-align:center}
+.ptitle{font-size:28px;font-weight:900;letter-spacing:2px;color:#ffe25a}
 #chatBar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));z-index:3;display:none;flex-wrap:wrap;gap:6px;width:min(480px,94vw);
   background:rgba(15,20,42,.96);border:1px solid #34437c;border-radius:14px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #chatBar input{flex:1}.quick{display:flex;gap:6px;width:100%;overflow:auto}.quick button{padding:6px 10px;font-size:14px;background:#26326a;white-space:nowrap}
@@ -72,6 +75,9 @@ b{color:#ffc53d}
 <div class="hud" id="hud"><button id="cbtn" aria-label="chat">💬</button><button id="sbtn" aria-label="sound">🔊</button><button id="mbtn" aria-label="menu">☰</button></div>
 <form id="chatBar" autocomplete="off"><div class="quick"><button type="button" data-i="q1"></button><button type="button" data-i="q2"></button><button type="button" data-i="q3"></button><button type="button" data-i="q4"></button><button type="button">😱</button><button type="button">🔥</button></div>
 <input id="chatIn" maxlength="40" data-ph="chatPh"><button class="main" data-i="send"></button></form>
+<div id="pause"><div class="pbox"><div class="ptitle" id="pTitle"></div><div class="small" id="pNote"></div>
+<button class="big main" id="pResume" data-i="resume"></button><button class="big sec" id="pRestart" data-i="restart"></button>
+<button class="big sec" id="pSound"></button><button class="big sec" id="pQuit"></button></div></div>
 <div id="menu"><div class="box">
 <div class="logo">FUSE<span>CRYSTAL</span></div>
 <div class="gems"><i></i><i></i><i></i><i></i><i></i></div>
@@ -323,7 +329,8 @@ const I18N={
   libFail:'Network library failed to load (check your connection)',creating:'Creating room…',enterCode:'Enter a room code',connecting:c=>`Connecting to room ${c}…`,
   noRoom:c=>`Room ${c} not found (already started or closed)`,slow:'Taking a while… some networks block P2P connections',connected:'Connected!',connLost:'Connection lost',
   full:'That room is full — pick another',err:e=>`Error: ${e}`,copied:'Link copied! Send it to your opponent',shareText:(n,c)=>`${n}'s room · code ${c}`,
-  leave:'Leaving will disconnect the online match. Leave?',
+  leave:'Leaving will disconnect the online match. Leave?',paused:'PAUSED',menuTitle:'MENU',onlineNote:'Online matches don\'t pause — the game keeps running.',
+  resume:'Resume',restart:'Restart',quit:'Main menu',quitOnline:'Leave match',
   tips:{start:'Matched tiles don\'t vanish — they crystallize. Grow crystals, then detonate them at once!',
    cryst:'Crystallized! Another same-color 3-match next to it grows the blob (6 cells ×2, 9 ×4).',
    fuse:'⚡ Touching crystals of different colors blow up together. Hold to preview, release to ignite.',
@@ -357,7 +364,8 @@ const I18N={
   libFail:'네트워크 라이브러리를 못 불러왔어요 (인터넷 연결 확인)',creating:'방 만드는 중…',enterCode:'방 코드를 입력하세요',connecting:c=>`방 ${c} 에 접속 중…`,
   noRoom:c=>`방 ${c} 이(가) 없어요 (이미 시작했거나 닫힌 방)`,slow:'연결이 오래 걸려요… 네트워크 환경에 따라 막힐 수 있어요',connected:'연결됨!',connLost:'연결이 끊겼어요',
   full:'방이 이미 찼어요. 다른 방을 골라 주세요',err:e=>`오류: ${e}`,copied:'링크 복사됨! 상대에게 보내세요',shareText:(n,c)=>`${n}의 방 · 코드 ${c}`,
-  leave:'나가면 온라인 연결이 끊겨요. 나갈까요?',
+  leave:'나가면 온라인 연결이 끊겨요. 나갈까요?',paused:'일시정지',menuTitle:'메뉴',onlineNote:'온라인 대전은 멈추지 않고 계속 진행돼요.',
+  resume:'계속하기',restart:'다시 시작',quit:'메인 화면으로',quitOnline:'대전 나가기',
   tips:{start:'맞춘 타일은 사라지지 않고 굳는다. 결정을 키워서 한 번에 터뜨리자!',
    cryst:'굳었다! 그 옆에 같은 색 3매치를 또 하면 덩어리가 커진다 (6칸 ×2 · 9칸 ×4)',
    fuse:'⚡ 다른 색 결정이 닿으면 같이 터진다. 누르면 미리보기, 떼면 점화',
@@ -538,13 +546,18 @@ function drawPanel(b,p){const info=b.info(),T=b.t,bx=LBX,by=LBY,mine=p===meIdx()
       else white=Math.max(0,1-(pt-T)/CFG.T_HOP)*.42+(T%6<3?.1:0)}
     if(b.state==='CRYST'&&b.crystSet&&b.crystSet.has(i)){const q=1-T/b.dur;white=q*.9;sc=1+.12*q}
     if(x.k===TILE)drawTile(px,py,x.c,sc,white);else drawCrys(info,i,px,py,x,sc,white)}
-  // 도화선(다른 색 결정 접촉) 표시
-  let links=0;ctx.save();ctx.shadowColor='#ffe25a';ctx.shadowBlur=10;ctx.strokeStyle=`rgba(255,232,90,${.65+.35*Math.sin(frameT*.2)})`;ctx.lineWidth=3;ctx.lineJoin='round';
+  // 도화선(다른 색 결정 접촉): 맞닿은 경계선이 금색으로 빛나고, 그 위로 작은 불꽃이 흐른다
+  let links=0;const seam=new Path2D(),sparks=[];
   for(let i=0;i<NW*NH;i++){if(b.cells[i].k!==CRYS||(b.burn&&b.burn.has(i)&&T>=b.burn.get(i)))continue;const c=i%NW;
-    for(const j of[c<NW-1?i+1:-1,i+NW<NW*NH?i+NW:-1]){if(j<0||b.cells[j].k!==CRYS||info.id[j]===info.id[i])continue;links++;
-      const[x1,y1]=pos(b,i),[x2,y2]=pos(b,j);ctx.save();ctx.translate((x1+x2)/2+CS/2,(y1+y2)/2+CS/2);if(j===i+NW)ctx.rotate(Math.PI/2);
-      ctx.beginPath();ctx.moveTo(-11,0);ctx.lineTo(-3,-5);ctx.lineTo(3,5);ctx.lineTo(11,0);ctx.stroke();ctx.restore()}}
-  ctx.restore();if(mine&&links&&b.canAct())showTip('fuse');
+    for(const j of[c<NW-1?i+1:-1,i+NW<NW*NH?i+NW:-1]){if(j<0||b.cells[j].k!==CRYS||info.id[j]===info.id[i]||(b.burn&&b.burn.has(j)&&T>=b.burn.get(j)))continue;links++;
+      const[x1,y1]=pos(b,i),[x2,y2]=pos(b,j);let ax,ay,ex,ey;
+      if(j===i+1){ax=ex=(x1+x2)/2+CS/2;ay=y1+1;ey=y1+CS-1}else{ay=ey=(y1+y2)/2+CS/2;ax=x1+1;ex=x1+CS-1}
+      seam.moveTo(ax,ay);seam.lineTo(ex,ey);const u=(frameT*.018+((i*37+j*17)%100)/100)%1;sparks.push([ax+(ex-ax)*u,ay+(ey-ay)*u])}}
+  if(links){const pl=.5+.5*Math.sin(frameT*.12);ctx.save();ctx.globalCompositeOperation='lighter';ctx.lineCap='round';
+    ctx.strokeStyle=`rgba(255,165,50,${.2+.12*pl})`;ctx.lineWidth=10;ctx.stroke(seam);
+    ctx.strokeStyle=`rgba(255,238,175,${.65+.3*pl})`;ctx.lineWidth=2.4;ctx.stroke(seam);
+    for(const[x,y]of sparks){glow(x,y,10,'#ffc53d',.85);glow(x,y,3.5,'#ffffff',1)}ctx.restore();ctx.globalAlpha=1}
+  if(mine&&links&&b.canAct())showTip('fuse');
   // 연쇄 진행: 도화선을 타고 불꽃이 다음 덩어리로 이동
   if(b.state==='BURN'&&b.held&&b.burn){const H=b.held.hop;ctx.save();ctx.globalCompositeOperation='lighter';
     if(T<CFG.T_IGNITE)for(const[i,pt]of b.burn)if(pt===CFG.T_IGNITE&&b.cells[i].k===CRYS){const[x,y]=pos(b,i);glow(x+CS/2,y+CS/2,CS*(.45+.5*T/CFG.T_IGNITE),COL[b.cells[i].c],.35+.5*T/CFG.T_IGNITE)}
@@ -643,6 +656,7 @@ function loop(now){acc+=Math.min(200,now-last);last=now;
   if(match&&mode==='online'){if(NET.ls&&!NET.lost){
       while(acc>=DT){if(!NET.ls.canStep()){NET.stall++;acc=Math.min(acc,DT*3);break}NET.stall=0;acc-=DT;if(NET.bot&&match.winner<0)NET.bot.think(match);stepOnce();NET.ls.afterStep()}
       NET.ls.flush()}else{acc=0;frameT++;tickFx()}}
+  else if(paused)acc=0;
   else while(acc>=DT){acc-=DT;if(match){if(match.winner<0)for(const bt of bots)bt.think(match);stepOnce()}else{frameT++;tickFx()}}
   if(mode==='attract'&&match&&endT&&frameT-endT>150)startAttract();
   render();requestAnimationFrame(loop)}
@@ -672,7 +686,8 @@ addEventListener('pointerup',ev=>{const d=ui.down;ui.down=null;if(ev.pointerType
   const h=hit(ev),b=match.boards[d.p];if(h.p===d.p&&b.cells[h.i].k===CRYS){const f=b.info();if(f.id[h.i]===f.id[d.i])act(d.p,{t:'ignite',i:h.i})}});
 addEventListener('pointercancel',()=>{ui.down=null;ui.hover=null});
 addEventListener('keydown',ev=>{ensureAudio();const typing=ev.target&&ev.target.tagName==='INPUT';
-  if(ev.code==='Escape'){if($('chatBar').style.display==='flex'){showChat(false);return}if(match&&mode!=='attract')leaveGame();return}
+  if(ev.code==='Escape'){if($('chatBar').style.display==='flex'){showChat(false);return}if(pauseOpen())closePause();else openPause();return}
+  if(pauseOpen())return;
   if(typing||!match||mode==='attract')return;
   if(mode==='online'){if(ev.key==='Enter'){ev.preventDefault();showChat(true)}return}
   if(ev.code==='KeyR')restart();else if(ev.code==='KeyN')start(mode,mode==='daily'?today():randSeed());else if(ev.code==='KeyG'&&mode==='solo')match.input(0,{t:'garbage',n:6})});
@@ -777,10 +792,21 @@ function start(m,seed){mode=m;seedVal=seed;endT=0;newRec=false;bots=[];humans=[]
   if(m!=='attract'){menu.style.display='none';hud.style.display='flex';$('cbtn').style.display=m==='online'?'block':'none';showTip('start')}resize()}
 function startAttract(){start('attract',randSeed())}
 function restart(){start(mode,seedVal)}
-function showMenu(){menu.style.display='flex';hud.style.display='none';showChat(false);startAttract();renderRooms();renderRec()}
+function showMenu(){$('pause').style.display='none';paused=false;menu.style.display='flex';hud.style.display='none';showChat(false);startAttract();renderRooms();renderRec()}
+// --- 일시정지 창 (ESC / ☰) ---
+let paused=false;const pauseOpen=()=>$('pause').style.display==='flex';
+function openPause(){if(!match||mode==='attract'||menu.style.display!=='none')return;showChat(false);ui.down=ui.hover=null;paused=mode!=='online';
+  $('pTitle').textContent=t(mode==='online'?'menuTitle':'paused');$('pNote').textContent=mode==='online'?t('onlineNote'):'';
+  $('pRestart').style.display=mode==='online'?'none':'';$('pQuit').textContent=t(mode==='online'?'quitOnline':'quit');$('pSound').textContent=soundOn?t('soundOn'):t('soundOff');$('pause').style.display='flex'}
+function closePause(){$('pause').style.display='none';paused=false;acc=0;last=performance.now()}
+$('pResume').onclick=closePause;
+$('pRestart').onclick=()=>{closePause();if(mode==='score')start('score',randSeed());else restart()};
+$('pSound').onclick=()=>{ensureAudio();setSound(!soundOn);$('pSound').textContent=soundOn?t('soundOn'):t('soundOff')};
+$('pQuit').onclick=()=>{if(mode==='online'&&!NET.lost&&match&&match.winner<0&&!confirm(t('leave')))return;closePause();if(mode==='online'){netReset();setNet('')}showMenu()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&match&&match.winner<0&&!['attract','online','demo'].includes(mode))openPause()}); // 다른 앱으로 나가면 자동 정지
 function leaveGame(){if(mode==='online'&&!NET.lost&&match&&match.winner<0&&!confirm(t('leave')))return;
   if(mode==='online'){netReset();setNet('')}showMenu()}
-$('mbtn').onclick=leaveGame;
+$('mbtn').onclick=openPause;
 function goFull(){if(matchMedia('(pointer:coarse)').matches&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})}
 menu.querySelectorAll('button[data-mode]').forEach(bt=>bt.onclick=()=>{ensureAudio();netReset();setNet('');goFull();const m=bt.dataset.mode;
   start(m,m==='daily'?today():(+seedIn.value|0)&&m!=='score'?(+seedIn.value|0):randSeed())});
@@ -817,5 +843,6 @@ if(qs.has('shot')){menu.style.display='none';hud.style.display='none'}
 if(match&&qs.has('ff')){const ff=+qs.get('ff'); // 디버그: ?demo&ff=틱 빨리감기(&burn=연쇄 중간)
   const stepT=()=>{for(const bt of bots)bt.think(match);stepOnce()};while(match.tick<ff&&match.winner<0)stepT();
   if(qs.has('burn'))for(let k=0;k<3000&&!match.boards.some(b=>b.state==='BURN'&&b.held&&b.held.maxHop>=1&&b.t>=CFG.T_IGNITE+CFG.T_HOP+4);k++)stepT()}
+if(qs.has('pause'))openPause();
 requestAnimationFrame(loop);
 </script></body></html>
