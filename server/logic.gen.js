@@ -7,7 +7,7 @@ const CFG={W:8,H:10,COLORS:5,
   LAND_CAP:7,CHAIN_BONUS:.15,T_RECOVER0:12,           // 한 번에 떨어지는 방해 상한(원콤 방지), 연쇄 덩어리당 보너스, 공격 0 점화의 짧은 경직
   SD_START:5520,SD_EVERY:480,SD_RAMP:1200,SD_ATK:.25,  // 서든데스: 1:30부터 8초마다 양쪽에 방해 2개(20초마다 +1), 공격력 ×1.25에서 20초마다 +0.25
   T_SCORE:7200,DRIP_START:900,DRIP_EVERY:900,DRIP_RAMP:2400};// 스코어 어택: 2분, 15초부터 15초마다 방해 2개(+40초마다 +1) // 시간 단위: tick(1/60초). T_START: 시작 카운트다운(이전 입력 무시). G_LIMIT: 판 위 방해 조각 한도(패배)
-const EMPTY=0,TILE=1,CRYS=2,LOGIC_VER=1; // LOGIC_VER: 규칙이 바뀌면 올림(순위표 서버 재검증과 맞춰야 함)
+const EMPTY=0,TILE=1,CRYS=2,LOGIC_VER=2; // LOGIC_VER: 규칙이 바뀌면 올림(순위표 서버 재검증과 맞춰야 함)
 
 class RNG{constructor(s){this.s=(s>>>0)||1}
   next(){let t=(this.s=(this.s+0x6D2B79F5)>>>0);t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}
@@ -17,6 +17,8 @@ function nbrs(i){const{W,H}=CFG,r=(i/W)|0,c=i%W,o=[];if(r>0)o.push(i-W);if(c<W-1
 const isAdj=(a,b)=>nbrs(a).includes(b);
 const multOf=n=>n<3?1:Math.min(CFG.MULT_CAP,2**Math.floor((n-3)/3));
 const chainBonus=blobs=>1+CFG.CHAIN_BONUS*(blobs-1);
+// 스코어 모드 점수용 연쇄 배율: 엮인 덩어리 수에 따라 가파르게(2→×1.75, 3→×3, 4→×4.75, 5→×7, 6→×9.75). 대전 공격력엔 안 씀
+const scoreChain=blobs=>1+.5*(blobs-1)+.25*(blobs-1)**2;
 const attackOf=(cells,mult,blobs=1)=>Math.min(CFG.ATK_CAP,Math.floor(cells*mult*chainBonus(blobs)/CFG.ATK_DIV));
 const LINES=(()=>{const{W,H}=CFG,L=[];for(let r=0;r<H;r++){const l=[];for(let c=0;c<W;c++)l.push(r*W+c);L.push(l)}
   for(let c=0;c<W;c++){const l=[];for(let r=0;r<H;r++)l.push(r*W+c);L.push(l)}return L})();
@@ -55,7 +57,7 @@ function computeBlobs(cells){const N=cells.length,id=new Int16Array(N).fill(-1),
 function chainFrom(info,start){const hop=new Map([[start,0]]),q=[start];
   while(q.length){const b=q.shift();for(const a of info.blobs[b].adj)if(!hop.has(a)){hop.set(a,hop.get(b)+1);q.push(a)}}
   let cells=0,maxMult=1,maxHop=0,garb=0;for(const[b,h]of hop){const B=info.blobs[b];cells+=B.size;garb+=B.garb;maxMult=Math.max(maxMult,B.mult);maxHop=Math.max(maxHop,h)}
-  return{hop,cells,garb,maxMult,maxHop,attack:attackOf(cells,maxMult,hop.size),score:Math.round(cells*maxMult*chainBonus(hop.size)*10),start:info.blobs[start].cells[0]}}
+  return{hop,cells,garb,maxMult,maxHop,attack:attackOf(cells,maxMult,hop.size),sChain:scoreChain(hop.size),score:Math.round(cells*maxMult*scoreChain(hop.size)*10),start:info.blobs[start].cells[0]}}
 function allChains(info){const seen=new Set(),out=[];for(const b of info.blobs){if(seen.has(b.id))continue;const ch=chainFrom(info,b.id);for(const k of ch.hop.keys())seen.add(k);out.push(ch)}return out}
 
 // 보드 상태 머신: IDLE → SWAP → (CRYST | SWAPBACK | IDLE[1칸 덩어리 자유 이동]) → IDLE

@@ -128,7 +128,7 @@ const CFG={W:8,H:10,COLORS:5,
   LAND_CAP:7,CHAIN_BONUS:.15,T_RECOVER0:12,           // 한 번에 떨어지는 방해 상한(원콤 방지), 연쇄 덩어리당 보너스, 공격 0 점화의 짧은 경직
   SD_START:5520,SD_EVERY:480,SD_RAMP:1200,SD_ATK:.25,  // 서든데스: 1:30부터 8초마다 양쪽에 방해 2개(20초마다 +1), 공격력 ×1.25에서 20초마다 +0.25
   T_SCORE:7200,DRIP_START:900,DRIP_EVERY:900,DRIP_RAMP:2400};// 스코어 어택: 2분, 15초부터 15초마다 방해 2개(+40초마다 +1) // 시간 단위: tick(1/60초). T_START: 시작 카운트다운(이전 입력 무시). G_LIMIT: 판 위 방해 조각 한도(패배)
-const EMPTY=0,TILE=1,CRYS=2,LOGIC_VER=1; // LOGIC_VER: 규칙이 바뀌면 올림(순위표 서버 재검증과 맞춰야 함)
+const EMPTY=0,TILE=1,CRYS=2,LOGIC_VER=2; // LOGIC_VER: 규칙이 바뀌면 올림(순위표 서버 재검증과 맞춰야 함)
 
 class RNG{constructor(s){this.s=(s>>>0)||1}
   next(){let t=(this.s=(this.s+0x6D2B79F5)>>>0);t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}
@@ -138,6 +138,8 @@ function nbrs(i){const{W,H}=CFG,r=(i/W)|0,c=i%W,o=[];if(r>0)o.push(i-W);if(c<W-1
 const isAdj=(a,b)=>nbrs(a).includes(b);
 const multOf=n=>n<3?1:Math.min(CFG.MULT_CAP,2**Math.floor((n-3)/3));
 const chainBonus=blobs=>1+CFG.CHAIN_BONUS*(blobs-1);
+// 스코어 모드 점수용 연쇄 배율: 엮인 덩어리 수에 따라 가파르게(2→×1.75, 3→×3, 4→×4.75, 5→×7, 6→×9.75). 대전 공격력엔 안 씀
+const scoreChain=blobs=>1+.5*(blobs-1)+.25*(blobs-1)**2;
 const attackOf=(cells,mult,blobs=1)=>Math.min(CFG.ATK_CAP,Math.floor(cells*mult*chainBonus(blobs)/CFG.ATK_DIV));
 const LINES=(()=>{const{W,H}=CFG,L=[];for(let r=0;r<H;r++){const l=[];for(let c=0;c<W;c++)l.push(r*W+c);L.push(l)}
   for(let c=0;c<W;c++){const l=[];for(let r=0;r<H;r++)l.push(r*W+c);L.push(l)}return L})();
@@ -176,7 +178,7 @@ function computeBlobs(cells){const N=cells.length,id=new Int16Array(N).fill(-1),
 function chainFrom(info,start){const hop=new Map([[start,0]]),q=[start];
   while(q.length){const b=q.shift();for(const a of info.blobs[b].adj)if(!hop.has(a)){hop.set(a,hop.get(b)+1);q.push(a)}}
   let cells=0,maxMult=1,maxHop=0,garb=0;for(const[b,h]of hop){const B=info.blobs[b];cells+=B.size;garb+=B.garb;maxMult=Math.max(maxMult,B.mult);maxHop=Math.max(maxHop,h)}
-  return{hop,cells,garb,maxMult,maxHop,attack:attackOf(cells,maxMult,hop.size),score:Math.round(cells*maxMult*chainBonus(hop.size)*10),start:info.blobs[start].cells[0]}}
+  return{hop,cells,garb,maxMult,maxHop,attack:attackOf(cells,maxMult,hop.size),sChain:scoreChain(hop.size),score:Math.round(cells*maxMult*scoreChain(hop.size)*10),start:info.blobs[start].cells[0]}}
 function allChains(info){const seen=new Set(),out=[];for(const b of info.blobs){if(seen.has(b.id))continue;const ch=chainFrom(info,b.id);for(const k of ch.hop.keys())seen.add(k);out.push(ch)}return out}
 
 // 보드 상태 머신: IDLE → SWAP → (CRYST | SWAPBACK | IDLE[1칸 덩어리 자유 이동]) → IDLE
@@ -340,10 +342,11 @@ const I18N={
    'Your attack drops <b>garbage shards</b> (1-cell colored blobs with a dark ring) on your opponent after a 2.5s warning — at most 7 per wave. Detonate while garbage is incoming to <b>offset</b> it first.',
    '<b>1-cell blobs can be dragged anywhere</b>. Stick them to a same-color blob, or chain them in to send them back. <b>14 shards</b> on your board and you lose. From 1:30, <b>sudden death</b> drops shards on both sides and boosts attacks.',
    'Controls: <b>drag</b> a tile (or tap two) to swap · <b>hold</b> a crystal to preview the chain, <b>release</b> to ignite (release outside to cancel)',
-   'Online: 💬 (or Enter) for one-line chat · Score Attack: 2 minutes, garbage keeps dripping in, chase your best'],
+   'Online: 💬 (or Enter) for one-line chat · Score Attack: 2 minutes, garbage keeps dripping in. Score = cells × multiplier × <b>chain bonus</b> (2 blobs ×1.75 · 3 ×3 · 4 ×4.75 · 5 ×7 · 6 ×9.75) — long chains win'],
   st:{CRYST:'Crystallize',CLEAR:'Auto-match',BURN:'DETONATE!',FALL:'Falling',RECOVER:'Recover',LAND:'Garbage!',DEAD:'Defeated'},
   opp:'Opponent',dummy:'DUMMY',garb:(g,l)=>`Garbage ${g}/${l}`,noIncoming:'No incoming garbage',wait:'wait',
-  chainPop:(b,c,m)=>`${b} blob${b>1?'s':''} · ${c} cells · ×${m}`,attack:a=>`Attack ${a}!`,cleared:g=>`Cleared ${g} garbage`,noAttack:'No attack',offset:n=>`Offset -${n}`,shuffle:'Shuffle',
+  chainPop:(b,c,m)=>`${b} blob${b>1?'s':''} · ${c} cells · ×${m}`,chainPopS:(b,c,m,k)=>`${b} blob${b>1?'s':''} · ×${m}${b>1?` · chain ×${k}`:''}`,
+  previewS:(b,c,m,k,s)=>`Ignite → ${b} blob${b>1?'s':''} ${c} cells ×${m}${b>1?` · chain ×${k}`:''} = +${s.toLocaleString()}`,attack:a=>`Attack ${a}!`,cleared:g=>`Cleared ${g} garbage`,noAttack:'No attack',offset:n=>`Offset -${n}`,shuffle:'Shuffle',
   sudden:'SUDDEN DEATH',sdInfo:m=>`Sudden death · attack ×${m}`,preview:(b,c,m,a,g)=>`Ignite → ${b} blob${b>1?'s':''} ${c} cells ×${m} = attack ${a}${g?` · clears ${g} garbage`:''}`,
   noMoves:'No match swaps — ignite or drag a 1-cell blob',online2:'online',sent:(s,o)=>`Sent ${s} · Offset ${o}`,best:(b,c)=>`Best hit ${b} · Ignites ${c}`,
   legend:['Mult: 3 cells ×1 · 6 ×2','9 ×4 · 12 ×8','15 ×16'],hint:'Drag / tap two tiles: swap · Hold & release a crystal: ignite (release outside to cancel) · Drag 1-cell blobs to move them',enterChat:' · Enter: chat',
@@ -378,10 +381,11 @@ const I18N={
    '위력만큼 상대에게 <b>방해 조각</b>(가운데 검은 고리, 색깔 1칸 덩어리)이 2.5초 예고 후 떨어진다 — 한 번에 최대 7개. 받을 게 있을 때 터뜨리면 먼저 <b>상쇄</b>.',
    '<b>1칸짜리 덩어리는 밀어서 어디로든 옮길 수 있다</b>. 같은 색에 붙이거나 연쇄에 섞어 되돌려 보내자. 판 위 방해 <b>14개</b>면 패배. 1:30부터 <b>서든데스</b>(양쪽에 방해가 떨어지고 공격력 상승).',
    '조작: 타일 <b>밀기</b>(또는 두 번 탭) = 스왑 · 결정 <b>누르면</b> 연쇄 미리보기, <b>떼면 점화</b>(덩어리 밖에서 떼면 취소)',
-   '온라인: 💬(또는 Enter)로 한 줄 채팅 · 스코어 어택: 2분, 방해가 계속 떨어지는 속에서 최고 점수 도전'],
+   '온라인: 💬(또는 Enter)로 한 줄 채팅 · 스코어 어택: 2분, 방해가 계속 떨어진다. 점수 = 칸 수 × 배율 × <b>연쇄 보너스</b>(2덩어리 ×1.75 · 3 ×3 · 4 ×4.75 · 5 ×7 · 6 ×9.75) — 길게 이을수록 크게'],
   st:{CRYST:'결정화',CLEAR:'자동 매치 폭발',BURN:'연쇄 기폭!',FALL:'낙하',RECOVER:'경직',LAND:'방해 낙하',DEAD:'패배'},
   opp:'상대',dummy:'DUMMY',garb:(g,l)=>`방해 ${g}/${l}`,noIncoming:'방해 예고 없음',wait:'대기',
-  chainPop:(b,c,m)=>`${b}덩어리 · ${c}칸 · ×${m}`,attack:a=>`공격 ${a}!`,cleared:g=>`방해 ${g}개 정리`,noAttack:'공격 없음',offset:n=>`상쇄 -${n}`,shuffle:'셔플',
+  chainPop:(b,c,m)=>`${b}덩어리 · ${c}칸 · ×${m}`,chainPopS:(b,c,m,k)=>`${b}덩어리 · ×${m}${b>1?` · 연쇄 ×${k}`:''}`,
+  previewS:(b,c,m,k,s)=>`점화 → ${b}덩어리 ${c}칸 ×${m}${b>1?` · 연쇄 ×${k}`:''} = +${s.toLocaleString()}`,attack:a=>`공격 ${a}!`,cleared:g=>`방해 ${g}개 정리`,noAttack:'공격 없음',offset:n=>`상쇄 -${n}`,shuffle:'셔플',
   sudden:'서든데스!',sdInfo:m=>`서든데스 · 공격 ×${m}`,preview:(b,c,m,a,g)=>`점화 → ${b}덩어리 ${c}칸 ×${m} = 공격 ${a}${g?` · 방해 ${g}개 정리`:''}`,
   noMoves:'매치 스왑 없음 — 점화하거나 1칸 덩어리를 옮기세요',online2:'온라인',sent:(s,o)=>`보낸 ${s} · 상쇄 ${o}`,best:(b,c)=>`최고 한방 ${b} · 점화 ${c}`,
   legend:['배율: 3칸 ×1 · 6칸 ×2','9칸 ×4 · 12칸 ×8','15칸 ×16'],hint:'타일 밀기/두 번 클릭: 스왑 · 결정 누르고 떼기: 점화(밖에서 떼면 취소) · 1칸 덩어리는 밀면 이동',enterChat:' · Enter: 채팅',
@@ -499,7 +503,7 @@ function drain(){popSnd=0;match.boards.forEach((b,p)=>{const cx=LBX+BW/2,mine=p=
   for(const e of b.events){switch(e.type){
     case'pop':{const[x,y]=cellXY(p,e.i),auto=e.hop<0;let g=groups.get(e.hop);if(!g)groups.set(e.hop,g={n:0,x:0,y:0,c:e.c,auto});g.n++;g.x+=x;g.y+=y;cellBurst(p,x,y,e.c,auto);break}
     case'ignite':{const[x,y]=cellXY(p,e.i),c=e.ch;sfx.ignite();ring(x,y,CS*.2*s,CS*1.3*s,20,'#ffe25a',5*s);flashAt(x,y,CS*1.5*s,'#ffe25a',16);if(mine)haptic(12);
-      popup(p,t('chainPop',c.hop.size,c.cells,c.maxMult),cx,LBY+40,'#ffffff',22);break}
+      popup(p,isScore()?t('chainPopS',c.hop.size,c.cells,c.maxMult,c.sChain):t('chainPop',c.hop.size,c.cells,c.maxMult),cx,LBY+40,c.hop.size>=4&&isScore()?'#ffe25a':'#ffffff',22);break}
     case'chainEnd':{const c=e.ch,[x,y]=toG(p,cx,LBY+BH/2);fx.shake=Math.max(fx.shake,Math.min(22,4+c.attack*.6)*s);
       if(c.attack>0){popup(p,isScore()?`+${c.score.toLocaleString()}`:t('attack',Math.round(c.attack*match.sdMult())),cx,LBY+BH/2,c.maxMult>=8?'#ff7ad9':c.maxMult>=4?'#ffe25a':'#ffc53d',30+Math.min(24,c.attack));
         fx.flash[p]=Math.min(14,4+c.attack/2);ring(x,y,10*s,BW*.75*s,30,'#ffd257',8*s);if(mine)haptic(Math.min(80,20+c.attack*2))}
@@ -627,7 +631,7 @@ function drawPanel(b,p){const info=b.info(),T=b.t,bx=LBX,by=LBY,mine=p===meIdx()
   if(ui.sel&&ui.sel.p===p){const[x,y]=pos(b,ui.sel.i);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.strokeRect(x+2,y+2,CS-4,CS-4)}
   // 하단 안내
   ctx.textAlign='center';ctx.font='bold 15px sans-serif';
-  if(pv){const c=pv.ch;ctx.fillStyle='#ffe25a';ctx.fillText(t('preview',c.hop.size,c.cells,c.maxMult,Math.round(c.attack*match.sdMult()),c.garb),bx+BW/2,by+BH+20,BW+10)}
+  if(pv){const c=pv.ch;ctx.fillStyle='#ffe25a';ctx.fillText(isScore()?t('previewS',c.hop.size,c.cells,c.maxMult,c.sChain,c.score):t('preview',c.hop.size,c.cells,c.maxMult,Math.round(c.attack*match.sdMult()),c.garb),bx+BW/2,by+BH+20,BW+10)}
   else if(mine&&tip&&frameT-tip.t<400){ctx.globalAlpha=Math.min(1,(frameT-tip.t)/12,(400-(frameT-tip.t))/30);ctx.font='bold 14px sans-serif';ctx.fillStyle='#ffe9a8'; // 첫 판 안내: 판을 가리지 않게 판 아래 두 줄
     wrapText('💡 '+t('tips')[tip.k],BW+8).slice(0,2).forEach((l,k)=>ctx.fillText(l,bx+BW/2,by+BH+19+k*19));ctx.globalAlpha=1}
   else if(b.noMoves&&b.canAct()&&mine){ctx.fillStyle='#ff8a8a';ctx.fillText(t('noMoves'),bx+BW/2,by+BH+20,BW+10)}
