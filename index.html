@@ -312,6 +312,11 @@ class Bot{constructor(p,lv){this.out=null;this.last=null;this.p=p;this.L=BOT_LV[
 /*LOGIC-END*/
 // ===== 렌더링 / 입력 / 사운드 / 네트워크 / 문구 (로직 상태를 읽기만 하고, 입력은 Match 큐로만 넣음) =====
 const $=id=>document.getElementById(id),R=Math.random;
+// 저장소: itch.io 같은 iframe 안에서 브라우저가 localStorage 를 막아도 게임은 돌게(저장만 안 됨)
+const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+// itch.io 에서 실행 중이면 방 링크는 GitHub Pages 주소로(itch iframe 주소는 공유용이 아님). 어느 쪽이든 같은 로비·P2P 를 씀
+const ON_ITCH=/(itch\.zone|itch\.io|hwcdn\.net)$/.test(location.hostname);
+const SHARE_BASE=ON_ITCH||location.protocol==='file:'?'https://dorondo0000.github.io/fuse-crystal/':location.origin+location.pathname;
 // --- 문구 (기본 영어, 메뉴에서 한국어 전환) ---
 const I18N={
  en:{tag:'Match to crystallize. Grow it. Detonate it all at once.',onlineTitle:'⚡ Online 1v1',lobbyConn:'connecting to lobby…',online:n=>`${n} online`,
@@ -390,7 +395,7 @@ const I18N={
    cryst:'굳었다! 그 옆에 같은 색 3매치를 또 하면 덩어리가 커진다 (6칸 ×2 · 9칸 ×4)',
    fuse:'⚡ 다른 색 결정이 닿으면 같이 터진다. 누르면 미리보기, 떼면 점화',
    land:'방해 조각! 1칸짜리는 밀어서 같은 색에 붙이거나 연쇄에 섞어 되돌려 보내자'}}};
-let LANG=localStorage.getItem('fc_lang')==='ko'?'ko':'en';
+let LANG=LS.get('fc_lang')==='ko'?'ko':'en';
 function t(k,...a){const v=I18N[LANG][k]??I18N.en[k];return typeof v==='function'?v(...a):v}
 
 const cv=$('c'),ctx=cv.getContext('2d'),hud=$('hud'),menu=$('menu');
@@ -398,14 +403,14 @@ const NW=CFG.W,NH=CFG.H,CS=46,BW=NW*CS,BH=NH*CS,LBX=6,LBY=98,PW=BW+12,PH=LBY+BH+
 const COL=['#ff5168','#ffc53d','#36dd88','#3aa8ff','#b56cff'],COLD=['#b2233d','#a87708','#13915a','#1666b8','#6d32b8'];
 const clean=(s,n)=>String(s==null?'':s).replace(/[\u0000-\u001f\u007f]/g,'').slice(0,n);
 let match=null,mode='attract',bots=[],humans=[],seedVal=0,frameT=0,popSnd=0,LAY=null,scale=1,dpr=1,endT=0,newRec=false;
-let lvl=+(localStorage.getItem('fc_lvl')||1),soundOn=localStorage.getItem('fc_sound')!=='0',PUB=localStorage.getItem('fc_pub')!=='0';
-let NICK=clean(localStorage.getItem('fc_nick')||'',10).trim()||('Crystal'+(100+Math.floor(R()*900)));
+let lvl=+(LS.get('fc_lvl')||1),soundOn=LS.get('fc_sound')!=='0',PUB=LS.get('fc_pub')!=='0';
+let NICK=clean(LS.get('fc_nick')||'',10).trim()||('Crystal'+(100+Math.floor(R()*900)));
 const ui={sel:null,down:null,hover:null};
 const fx={parts:[],rings:[],flashes:[],pops:[],orbs:[],shake:0,flash:[0,0],chat:[null,null]};
 const qs=new URLSearchParams(location.search);
 // --- 온라인 순위표 (Cloudflare Worker + D1). 서버가 입력 기록으로 판을 다시 돌려 점수를 검증 ---
 const API='https://fusecrystal.dorondo0000.workers.dev';
-const PID=localStorage.getItem('fc_pid')||(()=>{const v='p'+[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('fc_pid',v);return v})();
+const PID=LS.get('fc_pid')||(()=>{const v='p'+[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');LS.set('fc_pid',v);return v})();
 let recLog=[],sub=null; // recLog: 스코어 모드 입력 기록 [tick,0=swap|1=ignite,a,b] / sub: 등록 상태
 async function submitScore(){const b=match.boards[0],tok=match;if(b.stats.score<=0||qs.has('nosubmit'))return;sub={st:'sending'};
   try{const r=await fetch(API+'/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ver:LOGIC_VER,board:mode==='daily'?'daily:'+seedVal:'score',seed:seedVal,nick:NICK,pid:PID,score:b.stats.score,log:recLog})});
@@ -423,8 +428,8 @@ const isScore=()=>mode==='score'||mode==='daily';
 
 // --- 기록 (localStorage) ---
 const today=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
-const REC=Object.assign({best:0,hit:0,dDate:0,dBest:0,bot:[[0,0],[0,0],[0,0]],on:[0,0]},JSON.parse(localStorage.getItem('fc_rec')||'{}'));
-function saveRec(){localStorage.setItem('fc_rec',JSON.stringify(REC))}
+const REC=Object.assign({best:0,hit:0,dDate:0,dBest:0,bot:[[0,0],[0,0],[0,0]],on:[0,0]},JSON.parse(LS.get('fc_rec')||'{}'));
+function saveRec(){LS.set('fc_rec',JSON.stringify(REC))}
 function todayBest(){return REC.dDate===today()?REC.dBest:0}
 function recordEnd(){const me=meIdx();if(me<0)return;const b=match.boards[me];newRec=false;REC.hit=Math.max(REC.hit,b.stats.best);if(isScore())submitScore();
   if(mode==='bot')REC.bot[lvl][match.winner===me?0:1]++;else if(mode==='online')REC.on[match.winner===me?0:1]++;
@@ -435,7 +440,7 @@ function renderRec(){const[w,l]=REC.bot[lvl];$('recLine').textContent=t('rec',RE
 
 // --- 첫 판 한 줄 안내 (각각 처음 한 번만) ---
 let tip=null;const tipQ=[];
-function showTip(k){if(mode==='attract'||mode==='demo'||localStorage.getItem('fc_tip_'+k))return;localStorage.setItem('fc_tip_'+k,'1');tipQ.push(k)}
+function showTip(k){if(mode==='attract'||mode==='demo'||LS.get('fc_tip_'+k))return;LS.set('fc_tip_'+k,'1');tipQ.push(k)}
 function tipTick(){if(tip&&frameT-tip.t>400)tip=null;if(!tip&&tipQ.length)tip={k:tipQ.shift(),t:frameT}}
 
 // --- 레이아웃: 가로 = 나란히(내 보드 왼쪽) / 세로(모바일) = 내 보드 크게 + 상대 작게 / 스코어 어택 = 보드 하나 ---
@@ -751,7 +756,7 @@ function needPeer(){if(window.Peer)return true;setNet(t('libFail'));return false
 function renderRoomPub(){$('roomPub').textContent=PUB?t('roomPubOn'):t('roomPubOff')}
 function hostRoom(){if(!needPeer())return;netReset();const code=roomCode();NET.role='host';NET.me=0;NET.code=code;setNet(t('creating'));
   const peer=NET.peer=new Peer(PFX+code,{config:ICE,debug:0});
-  peer.on('open',()=>{const url=location.origin+location.pathname+'?room='+code;$('roomCode').textContent=code;$('roomLink').textContent=url;renderRoomPub();$('roomBox').style.display='block';setNet('');lobbyTick()});
+  peer.on('open',()=>{const url=SHARE_BASE+'?room='+code;$('roomCode').textContent=code;$('roomLink').textContent=url;renderRoomPub();$('roomBox').style.display='block';setNet('');lobbyTick()});
   peer.on('connection',c=>{if(NET.conn&&NET.conn.open){c.on('open',()=>{c.send({t:'full'});setTimeout(()=>c.close(),400)});return}bindConn(c)});
   peer.on('disconnected',()=>{if(!NET.conn)try{peer.reconnect()}catch(e){}});
   peer.on('error',e=>{if(e.type==='unavailable-id')hostRoom();else setNet(t('err',e.type))})}
@@ -854,20 +859,20 @@ $('code').addEventListener('keydown',e=>{if(e.key==='Enter')$('bJoin').click()})
 $('bShare').onclick=async()=>{const url=$('roomLink').textContent;try{if(navigator.share){await navigator.share({title:'FUSE CRYSTAL',text:t('shareText',NICK,NET.code),url});return}}catch(e){}
   try{await navigator.clipboard.writeText(url);setNet(t('copied'))}catch(e){setNet(url)}};
 const nickIn=$('nick');nickIn.value=NICK;
-nickIn.addEventListener('input',()=>{const v=clean(nickIn.value,10).trim();if(v){NICK=v;localStorage.setItem('fc_nick',v)}});
+nickIn.addEventListener('input',()=>{const v=clean(nickIn.value,10).trim();if(v){NICK=v;LS.set('fc_nick',v)}});
 nickIn.addEventListener('change',()=>{nickIn.value=NICK;lobbyTick()});
-function setPub(v){PUB=v;localStorage.setItem('fc_pub',v?'1':'0');for(const b of $('pubSeg').children)b.classList.toggle('on',(b.dataset.v==='1')===v);renderRoomPub();lobbyTick()}
+function setPub(v){PUB=v;LS.set('fc_pub',v?'1':'0');for(const b of $('pubSeg').children)b.classList.toggle('on',(b.dataset.v==='1')===v);renderRoomPub();lobbyTick()}
 $('pubSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>setPub(b.dataset.v==='1'));
-function setLvl(v){lvl=v;localStorage.setItem('fc_lvl',v);for(const b of $('lvlSeg').children)b.classList.toggle('on',+b.dataset.l===v);renderRec()}
+function setLvl(v){lvl=v;LS.set('fc_lvl',v);for(const b of $('lvlSeg').children)b.classList.toggle('on',+b.dataset.l===v);renderRec()}
 $('lvlSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>setLvl(+b.dataset.l));
-function setSound(v){soundOn=v;localStorage.setItem('fc_sound',v?'1':'0');$('sbtn').textContent=v?'🔊':'🔇';$('sbtn2').textContent=v?t('soundOn'):t('soundOff')}
+function setSound(v){soundOn=v;LS.set('fc_sound',v?'1':'0');$('sbtn').textContent=v?'🔊':'🔇';$('sbtn2').textContent=v?t('soundOn'):t('soundOff')}
 $('sbtn').onclick=()=>{ensureAudio();setSound(!soundOn)};$('sbtn2').onclick=()=>{ensureAudio();setSound(!soundOn)};
 function applyLang(){document.documentElement.lang=LANG;document.querySelectorAll('[data-i]').forEach(el=>el.textContent=t(el.dataset.i));
   document.querySelectorAll('[data-ph]').forEach(el=>el.placeholder=t(el.dataset.ph));
   const ul=$('rules');ul.textContent='';for(const h of t('rules')){const li=document.createElement('li');li.innerHTML=h;ul.appendChild(li)} // 고정 문구(사용자 입력 아님)
   $('langBtn').textContent=t('lang');setSound(soundOn);renderRoomPub();renderRooms();renderRec()}
-$('langBtn').onclick=()=>{LANG=LANG==='en'?'ko':'en';localStorage.setItem('fc_lang',LANG);applyLang()};
-$('bTips').onclick=()=>{for(const k of Object.keys(I18N.en.tips))localStorage.removeItem('fc_tip_'+k);$('bTips').disabled=true};
+$('langBtn').onclick=()=>{LANG=LANG==='en'?'ko':'en';LS.set('fc_lang',LANG);applyLang()};
+$('bTips').onclick=()=>{for(const k of Object.keys(I18N.en.tips))LS.del('fc_tip_'+k);$('bTips').disabled=true};
 addEventListener('pointerdown',ensureAudio,{once:true});
 
 // --- 시작 ---
