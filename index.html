@@ -325,7 +325,7 @@ const ON_ITCH=/(itch\.zone|itch\.io|hwcdn\.net)$/.test(location.hostname);
 const SHARE_BASE=ON_ITCH||location.protocol==='file:'?'https://dorondo0000.github.io/fuse-crystal/':location.origin+location.pathname;
 // --- 문구 (기본 영어, 메뉴에서 한국어 전환) ---
 const I18N={
- en:{tag:'Match to crystallize. Grow it. Detonate it all at once.',onlineTitle:'⚡ Online 1v1',lobbyConn:'connecting to lobby…',online:n=>`${n} online`,
+ en:{tag:'Match to crystallize. Grow it. Detonate it all at once.',onlineTitle:'⚡ Online 1v1',lobbyConn:'connecting to lobby…',online:(n,p)=>`${n} online${p?` · ${p} playing`:''}`,
   nick:'Name',public:'Public',private:'Private',create:'Create room',codePh:'CODE',join:'Join',share:'🔗 Share link',waiting:'Waiting for opponent',
   roomPubOn:'Public — listed below, or share the code / link',roomPubOff:'Private — only via code / link',
   publicRooms:'Public rooms',tapJoin:'tap to join',noRooms:'No open rooms yet. Create one and it shows up here!',roomOf:n=>`${n}'s room`,joinBtn:'Join',
@@ -363,7 +363,7 @@ const I18N={
    cryst:'Crystallized! Another same-color 3-match next to it grows the blob (6 cells ×2, 9 ×4).',
    fuse:'⚡ Touching crystals of different colors blow up together. Hold to preview, release to ignite.',
    land:'Garbage! Drag 1-cell shards onto a same-color blob, or chain them to send them back.'}},
- ko:{tag:'맞추면 굳는다. 키워서, 한 번에 터뜨려라.',onlineTitle:'⚡ 온라인 1:1 대전',lobbyConn:'로비 연결 중…',online:n=>`접속 ${n}명`,
+ ko:{tag:'맞추면 굳는다. 키워서, 한 번에 터뜨려라.',onlineTitle:'⚡ 온라인 1:1 대전',lobbyConn:'로비 연결 중…',online:(n,p)=>`접속 ${n}명${p?` · 게임 중 ${p}명`:''}`,
   nick:'닉네임',public:'공개',private:'비공개',create:'방 만들기',codePh:'코드',join:'입장',share:'🔗 링크 보내기',waiting:'상대를 기다리는 중',
   roomPubOn:'공개 방 — 아래 목록에 떠요 · 코드·링크로도 들어와요',roomPubOff:'비공개 방 — 코드·링크로만 들어와요',
   publicRooms:'공개 방',tapJoin:'눌러서 바로 참가',noRooms:'열린 방이 없어요. 방을 만들면 여기에 떠요!',roomOf:n=>`${n}의 방`,joinBtn:'참가',
@@ -792,8 +792,10 @@ function startOnline(seed){start('online',seed);NET.again=false;NET.stall=0;
 function onlineAgain(){if(NET.lost)return;if(NET.role==='host')hostStart();else{NET.again=true;netSend({t:'again',g:NET.epoch})}}
 
 // --- 공개 방 로비: 서버 없이, 메인 화면을 연 사람 중 한 명의 브라우저가 고정 ID 로 목록을 들고 있음(나가면 다른 사람이 이어받음). 비공개 방은 등록 안 함 ---
-const LOBBY_ID='fusecrystal-lobby-v1';
-const LOB={srv:null,conns:new Set(),rooms:new Map(),cli:null,conn:null,list:[],online:0,myCode:null,started:false,lastRx:0,joinAt:0};
+const LOBBY_ID='fusecrystal-lobby-v2'+(qs.get('lobby')?'-'+clean(qs.get('lobby'),12):''); // v2: 접속자 집계 방식 변경(옛 버전과 섞이지 않게). ?lobby=이름 → 시험용 별도 로비
+const LOB={srv:null,conns:new Set(),rooms:new Map(),pres:new Map(),cli:null,conn:null,list:[],online:0,playing:0,myCode:null,started:false,lastRx:0,joinAt:0};
+// 내 상태: 게임 중 / 방 만들고 대기 / 메뉴 — 접속자 집계용(같은 브라우저 창 여러 개는 PID 로 한 명)
+function myState(){return match&&mode!=='attract'?'game':NET.role==='host'&&NET.peer&&!(NET.conn&&NET.conn.open)?'wait':'menu'}
 window.LOB=LOB;
 function lobbyStart(){if(LOB.started||!window.Peer)return;LOB.started=true;lobbyHold();setInterval(lobbyTick,3000);setInterval(lobbyWatch,2000)}
 // 로비 보유자가 갑자기 사라지면 WebRTC 종료 감지가 늦으므로, 3초마다 오는 목록이 9초 넘게 끊기면 죽은 것으로 보고 다시 잡는다
@@ -803,28 +805,31 @@ function lobbyWatch(){if(LOB.srv)return;const now=Date.now();
 function lobbyHold(){let ok=false;const p=new Peer(LOBBY_ID,{config:ICE,debug:0});
   p.on('open',()=>{ok=true;LOB.srv=p;lobbyTick()});
   p.on('connection',c=>{c.on('open',()=>{LOB.conns.add(c);lobbyPush()});c.on('data',m=>lobbySrv(c,m));
-    c.on('close',()=>{LOB.conns.delete(c);for(const[k,r]of LOB.rooms)if(r.c===c)LOB.rooms.delete(k)})});
+    c.on('close',()=>{LOB.conns.delete(c);LOB.pres.delete(c);for(const[k,r]of LOB.rooms)if(r.c===c)LOB.rooms.delete(k)})});
   p.on('error',e=>{if(!ok&&e.type==='unavailable-id'){try{p.destroy()}catch(_){}lobbyJoin()}});
   p.on('disconnected',()=>{try{p.reconnect()}catch(e){}})}
 function lobbyJoin(){try{LOB.cli&&LOB.cli.destroy()}catch(e){}LOB.joinAt=Date.now();const p=LOB.cli=new Peer(undefined,{config:ICE,debug:0});
   p.on('open',()=>{const c=p.connect(LOBBY_ID,{reliable:true,serialization:'json'});
     c.on('open',()=>{LOB.conn=c;LOB.joinAt=0;LOB.lastRx=Date.now();lobbyTick()});
-    c.on('data',m=>{LOB.lastRx=Date.now();if(m&&m.t==='rooms'&&Array.isArray(m.rooms)){LOB.list=m.rooms.slice(0,30).map(r=>({code:clean(r.code,8),nick:clean(r.nick,10)}));LOB.online=+m.online||0;renderRooms()}});
+    c.on('data',m=>{LOB.lastRx=Date.now();if(m&&m.t==='rooms'&&Array.isArray(m.rooms)){LOB.list=m.rooms.slice(0,30).map(r=>({code:clean(r.code,8),nick:clean(r.nick,10)}));LOB.online=+m.online||0;LOB.playing=+m.playing||0;renderRooms()}});
     c.on('close',()=>{if(LOB.conn===c){LOB.conn=null;LOB.list=[];renderRooms();setTimeout(lobbyRetry,400+R()*1600)}})});
   p.on('error',e=>{if(e.type==='peer-unavailable'||e.type==='network')setTimeout(lobbyRetry,400+R()*1600)})}
 function lobbyRetry(){if(LOB.srv||(LOB.conn&&LOB.conn.open))return;try{LOB.cli&&LOB.cli.destroy()}catch(e){}LOB.cli=null;LOB.joinAt=Date.now();lobbyHold()}
 function lobbySrv(c,m){if(!m||typeof m!=='object')return;
   if(m.t==='reg'&&m.room&&typeof m.room.code==='string')LOB.rooms.set(clean(m.room.code,8),{code:clean(m.room.code,8),nick:clean(m.room.nick,10),ts:Date.now(),c});
-  else if(m.t==='unreg')LOB.rooms.delete(clean(m.code,8))}
+  else if(m.t==='unreg')LOB.rooms.delete(clean(m.code,8));
+  else if(m.t==='hi')LOB.pres.set(c,{pid:clean(m.pid,40)||'?',st:['game','wait','menu'].includes(m.st)?m.st:'menu',ts:Date.now()})}
 function lobbyPush(){const now=Date.now();for(const[k,r]of LOB.rooms)if(now-r.ts>12000)LOB.rooms.delete(k);
-  const rooms=[...LOB.rooms.values()].map(r=>({code:r.code,nick:r.nick})),online=LOB.conns.size+1;
-  for(const c of LOB.conns)if(c.open)c.send({t:'rooms',rooms,online});LOB.list=rooms;LOB.online=online;renderRooms()}
+  // 접속자: 12초 안에 상태를 보낸 창만, 같은 PID 는 한 명(그중 하나라도 게임 중이면 게임 중)
+  const who=new Map([[PID,myState()]]);for(const[c,v]of LOB.pres){if(now-v.ts>12000||!c.open){LOB.pres.delete(c);continue}if(who.get(v.pid)!=='game')who.set(v.pid,v.st)}
+  const rooms=[...LOB.rooms.values()].map(r=>({code:r.code,nick:r.nick})),online=who.size,playing=[...who.values()].filter(v=>v==='game').length;
+  for(const c of LOB.conns)if(c.open)c.send({t:'rooms',rooms,online,playing});LOB.list=rooms;LOB.online=online;LOB.playing=playing;renderRooms()}
 function lobbyTick(){if(!LOB.started)return;const hosting=PUB&&NET.role==='host'&&NET.peer&&NET.peer.open&&!(NET.conn&&NET.conn.open),room=hosting?{code:NET.code,nick:NICK}:null;
   if(LOB.srv){if(LOB.myCode&&(!room||room.code!==LOB.myCode))LOB.rooms.delete(LOB.myCode);if(room)LOB.rooms.set(room.code,{...room,ts:Date.now(),c:null});lobbyPush()}
-  else if(LOB.conn&&LOB.conn.open){if(LOB.myCode&&(!room||room.code!==LOB.myCode))LOB.conn.send({t:'unreg',code:LOB.myCode});if(room)LOB.conn.send({t:'reg',room})}
+  else if(LOB.conn&&LOB.conn.open){if(LOB.myCode&&(!room||room.code!==LOB.myCode))LOB.conn.send({t:'unreg',code:LOB.myCode});if(room)LOB.conn.send({t:'reg',room});LOB.conn.send({t:'hi',pid:PID,st:myState()})}
   LOB.myCode=room?room.code:null}
 function renderRooms(){const el=$('roomList');el.textContent='';const mine=NET.role==='host'?NET.code:'',rs=LOB.list.filter(r=>r.code!==mine);
-  $('onlineCnt').textContent=LOB.srv||(LOB.conn&&LOB.conn.open)?t('online',LOB.online||1):t('lobbyConn');
+  $('onlineCnt').textContent=LOB.srv||(LOB.conn&&LOB.conn.open)?t('online',LOB.online||1,LOB.playing||0):t('lobbyConn');
   if(!rs.length){const d=document.createElement('div');d.className='empty';d.textContent=t('noRooms');el.appendChild(d);return}
   for(const r of rs){const row=document.createElement('div'),n=document.createElement('span'),bt=document.createElement('button');row.className='room';n.textContent=t('roomOf',r.nick);
     bt.className='main';bt.textContent=t('joinBtn');bt.onclick=()=>{ensureAudio();joinRoom(r.code)};row.append(n,bt);el.appendChild(row)}}
@@ -838,10 +843,10 @@ function start(m,seed){mode=m;seedVal=seed;endT=0;newRec=false;bots=[];humans=[]
   if(m==='bot'){humans=[0];bots=[new Bot(1,lvl)]}else if(m==='online')humans=[NET.me];
   else if(m==='demo'||m==='attract'){const L2=m==='attract'?2:lvl;bots=[new Bot(0,L2),new Bot(1,L2)]}else humans=[0];
   fx.parts=[];fx.rings=[];fx.flashes=[];fx.pops=[];fx.orbs=[];fx.chat=[null,null];fx.shake=0;ui.sel=ui.down=ui.hover=null;tip=null;tipQ.length=0;
-  if(m!=='attract'){menu.style.display='none';hud.style.display='flex';$('cbtn').style.display=m==='online'?'block':'none';showTip('start')}resize()}
+  if(m!=='attract'){lobbyTick();menu.style.display='none';hud.style.display='flex';$('cbtn').style.display=m==='online'?'block':'none';showTip('start')}resize()}
 function startAttract(){start('attract',randSeed())}
 function restart(){start(mode,seedVal)}
-function showMenu(){$('pause').style.display='none';paused=false;menu.style.display='flex';hud.style.display='none';showChat(false);startAttract();renderRooms();renderRec()}
+function showMenu(){$('pause').style.display='none';paused=false;menu.style.display='flex';hud.style.display='none';showChat(false);startAttract();renderRooms();renderRec();lobbyTick()}
 // --- 일시정지 창 (ESC / ☰) ---
 let paused=false;const pauseOpen=()=>$('pause').style.display==='flex';
 function openPause(){if(!match||mode==='attract'||menu.style.display!=='none')return;showChat(false);ui.down=ui.hover=null;paused=mode!=='online';
