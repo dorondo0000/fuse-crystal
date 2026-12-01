@@ -7,7 +7,7 @@ let rs=12345;const rnd=()=>((rs=(rs*1103515245+12345)>>>0)/4294967296);
 
 function runPair(seed,frames,lat){
   const now={f:0},wires=[[],[]],lastAt=[0,0]; // wires[i]: i 로 가는 메시지 {at, m}. 신뢰·순서 보장 채널처럼 도착 순서 유지
-  const mk=me=>{const m=new L.Match(seed);const ls=new L.Lockstep(m,me,8,msg=>{const to=1-me,at=lastAt[to]=Math.max(lastAt[to],now.f+lat+Math.floor(rnd()*lat));wires[to].push({at,m:JSON.parse(JSON.stringify(msg))})});
+  const mk=me=>{const m=new L.Match(seed,{sd:true});const ls=new L.Lockstep(m,me,8,msg=>{const to=1-me,at=lastAt[to]=Math.max(lastAt[to],now.f+lat+Math.floor(rnd()*lat));wires[to].push({at,m:JSON.parse(JSON.stringify(msg))})});
     const bot=new L.Bot(me,1+me);bot.out=(mm,a)=>ls.local(a);return{m,ls,bot,stalls:0}};
   const P=[mk(0),mk(1)];
   for(now.f=0;now.f<frames;now.f++){

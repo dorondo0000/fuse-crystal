@@ -1,23 +1,30 @@
-# FUSE CRYSTAL (프로토타입)
+# FUSE CRYSTAL
 
-결정화 & 연쇄 기폭 매치3 1:1 대전 — 1단계 프로토타입. 단일 `index.html`(바닐라 JS + Canvas), 빌드 없음.
+**Match to crystallize. Grow it. Detonate it all at once.** — a 1v1 real-time chain-detonation puzzle battle that runs in the browser (PC & mobile). Single `index.html`, vanilla JS + Canvas, no build step, no server.
 
-- 타일 3개 이상 맞추면 사라지지 않고 제자리에 결정으로 굳는다(결정은 줄 수에 안 셈). 같은 색 결정끼리 닿으면 한 덩어리 (3칸 ×1 · 6칸 ×2 · 9칸 ×4 · 12칸 ×8 · 15칸 ×16). 리필로 저절로 생긴 매치는 그냥 터진다.
-- 결정을 점화하면 맞닿은 다른 색 덩어리까지 연쇄 폭발, 엮인 덩어리는 최고 배율을 공유한다.
-- 위력만큼 상대에게 방해 조각(색깔 1칸 덩어리)이 떨어진다. 1칸 덩어리는 스왑으로 자유롭게 옮길 수 있고, 연쇄에 섞어 되돌려 보낼 수 있다.
-- 모드: **온라인 대전(P2P)** — 공개 방 목록에서 바로 참가 · 방 코드/링크 · 닉네임 · 한 줄 채팅 / vs 봇 · 연습 · 봇 관전. PC(마우스)와 모바일(터치, 세로 화면) 지원.
+Play: https://dorondo0000.github.io/fuse-crystal/
 
-## 구조
-- `/*LOGIC-BEGIN*/ ~ /*LOGIC-END*/`: 순수·결정적 게임 로직(60tick 고정, 시드 RNG, `Match.input(p, action, tick)` 입력 큐)과 `Lockstep`(입력 8tick 지연 예약·전송, 상대 입력 확정 tick 까지만 진행, 60tick 마다 상태 해시 비교).
-- 온라인: PeerJS(WebRTC 데이터채널). 시그널링만 PeerJS 공개 서버를 쓰고 게임 데이터는 P2P로 오간다. 방 만들기 → 코드나 `?room=코드` 링크 공유.
-- 공개 방 로비: 별도 서버 없이, 메인 화면을 연 사람 중 한 명의 브라우저가 고정 PeerJS ID(`fusecrystal-lobby-v1`)로 방 목록을 들고 있다. 그 사람이 나가면 9초 안팎에 남은 사람이 이어받는다.
-- 그 아래: 렌더링·입력·사운드(로직 상태를 읽기만 함).
-- 수치는 맨 위 `CFG`에서 조절.
+## Rules
+- Match 3+ tiles: they don't vanish, they **crystallize** in place. Crystals don't count toward matches — grow a crystal by making another 3-match next to it. Touching same-color crystals merge into one blob (3 cells ×1 · 6 ×2 · 9 ×4 · 12 ×8 · 15 ×16). Matches created by refills just explode.
+- **Ignite** a crystal: every touching blob of another color chain-detonates; linked blobs share the highest multiplier, +15% per extra blob.
+- Attacks drop **garbage shards** (colored 1-cell blobs) on the opponent after a 2.5s warning, at most 7 per wave. Detonating while garbage is incoming offsets it first.
+- 1-cell blobs can be dragged freely — stick them to a same-color blob or chain them in to send them back. 14 shards on your board = defeat. From 1:30, sudden death drips shards on both sides and boosts attacks.
 
-## 검사
+## Modes
+- **Online 1v1 (P2P)** — public room list or private room (code / `?room=CODE` link), nickname, one-line chat
+- **Score Attack** (2 min, garbage keeps dripping in) · **Daily Challenge** (same date-based seed for everyone) · **vs Bot** (3 levels) · Practice · Watch bots
+- Local records (best score, today's best, best hit, vs-bot W/L) in `localStorage`. English by default, Korean toggle.
+
+## Structure
+- `/*LOGIC-BEGIN*/ ~ /*LOGIC-END*/`: pure, deterministic game logic (60 tick fixed step, seeded RNG, `Match.input(p, action, tick)` input queue) + `Lockstep` (inputs scheduled 8 ticks ahead and exchanged, simulation only advances to the tick both sides' inputs are known, state hash compared every 60 ticks).
+- Below that: rendering, input, sound, i18n, networking (reads logic state only).
+- Online: PeerJS (WebRTC data channel). Only signaling uses the public PeerJS server; game data goes peer-to-peer.
+- Public room lobby without a server: one of the players on the main menu holds a fixed PeerJS id (`fusecrystal-lobby-v1`) and keeps the room list; if they leave, another player takes over within ~10s.
+- Tuning knobs are in `CFG` at the top of the logic block.
+
+## Tests
 ```
-node test/logic.test.js
+node test/logic.test.js   # 15 bot-vs-bot matches headless: exceptions, invariants, determinism, score attack
+node test/net.test.js     # two peers over a fake laggy network: lockstep stays in sync
+CFG='{"G_LIMIT":12}' node test/logic.test.js   # try tuning values
 ```
-봇 vs 봇 15판 헤드리스 실행 → 예외·불변식·결정성(같은 입력 → 같은 해시) 확인.
-`node test/net.test.js` — 가짜 네트워크(지연·흔들림)로 두 피어를 돌려 락스텝 동기화 확인.
-수치 실험: `CFG='{"G_LIMIT":20}' node test/logic.test.js`

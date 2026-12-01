@@ -6,7 +6,7 @@ const L=new Function(src+';return{CFG,Match,Bot,findMatches,TILE,CRYS,EMPTY,mult
 if(process.env.CFG)Object.assign(L.CFG,JSON.parse(process.env.CFG)); // 수치 실험: CFG='{"G_LIMIT":20}' node test/logic.test.js
 
 function run(seed,lv,maxT=60*300){
-  const m=new L.Match(seed),bots=[new L.Bot(0,lv),new L.Bot(1,lv)];
+  const m=new L.Match(seed,{sd:true}),bots=[new L.Bot(0,lv),new L.Bot(1,lv)];
   const lock=[],startT=[-1,-1];let free=0,garbBurst=0;
   while(m.winner<0&&m.tick<maxT){
     for(const b of bots)b.think(m);
@@ -39,3 +39,9 @@ console.log(`match length (s): med ${len[len.length>>1].toFixed(0)}`);
 const h1=run(4242,1).m.hash(),h2=run(4242,1).m.hash();
 console.log('determinism',h1===h2?'OK':'FAIL',h1,h2);
 if(h1!==h2)process.exit(1);
+// 스코어 어택: 2분 뒤 끝나고 점수가 쌓이는지, 봇이 1칸 덩어리를 실제로 옮기는지
+{const m=new L.Match(20261201,{score:true}),bot=new L.Bot(0,2);let free=0;const orig=bot.send.bind(bot);
+ bot.send=(mm,a)=>{if(a.t==='swap'){const c=mm.boards[0].cells;if(c[a.a].k===L.CRYS||c[a.b].k===L.CRYS)free++}orig(mm,a)};
+ while(m.winner<0&&m.tick<60*200){bot.think(m);m.step();for(const b of m.boards)b.events.length=0}
+ const b=m.boards[0];console.log(`score attack: ended tick ${m.tick} (${(m.tick/60).toFixed(0)}s) timeUp ${m.timeUp} winner ${m.winner} score ${b.stats.score} best ${b.stats.best} botFreeMoves ${free}`);
+ if(!(m.timeUp||m.winner===1)||b.stats.score<=0){console.log('SCORE FAIL');process.exit(1)}}
