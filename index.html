@@ -61,6 +61,12 @@ details{text-align:left;background:rgba(15,20,42,.88);border:1px solid #2b376a;b
 summary{cursor:pointer;font-weight:700;color:#cfd6f2}
 ul{margin:8px 0 2px;padding-left:18px;color:#b8c0dc;font-size:13.5px;line-height:1.65}
 b{color:#ffc53d}
+/* 가로로 넓은 화면(PC·itch 960×640): 메뉴를 두 칸으로 나눠 스크롤 없이 한 화면에 */
+@media (min-width:760px) and (min-aspect-ratio:5/4){
+ .box{width:min(920px,96vw);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;align-items:start;align-content:center;
+   grid-template-areas:"head onl" "solo onl" "mo onl" "rules onl" "adv onl"}
+ .head{grid-area:head}.onl{grid-area:onl;margin-top:6px}.solo{grid-area:solo}.mainopts{grid-area:mo}details.rules{grid-area:rules}details.adv{grid-area:adv}
+ .logo{font-size:54px;margin-top:0}.gems{margin:10px 0 4px}.tag{margin-bottom:2px}#roomList{max-height:230px}}
 .hud{position:fixed;top:max(6px,env(safe-area-inset-top));right:6px;z-index:1;display:none;gap:6px}
 .hud button{padding:6px 11px;font-size:18px;background:#1c2340cc;box-shadow:none}
 .hud.mid{right:auto;left:50%;transform:translateX(-50%)}
@@ -87,10 +93,10 @@ b{color:#ffc53d}
 <button class="big main" id="pResume" data-i="resume"></button><button class="big sec" id="pRestart" data-i="restart"></button>
 <button class="big sec" id="pSound"></button><button class="big sec" id="pQuit"></button></div></div>
 <div id="menu"><div class="box">
-<div class="logo">FUSE<span>CRYSTAL</span></div>
+<div class="head"><div class="logo">FUSE<span>CRYSTAL</span></div>
 <div class="gems"><i></i><i></i><i></i><i></i><i></i></div>
-<div class="tag" data-i="tag"></div>
-<div class="card">
+<div class="tag" data-i="tag"></div></div>
+<div class="card onl">
  <div class="ttl"><span data-i="onlineTitle"></span><small id="onlineCnt"></small></div>
  <div class="nickrow"><span data-i="nick"></span><input id="nick" maxlength="10" autocomplete="off"><span class="seg" id="pubSeg"><button data-v="1" data-i="public"></button><button data-v="0" data-i="private"></button></span></div>
  <div class="g2"><button class="big main" id="bHost" data-i="create"></button><div class="join"><input id="code" data-ph="codePh" maxlength="5" autocapitalize="characters" autocomplete="off"><button class="big sec" id="bJoin" data-i="join"></button></div></div>
@@ -100,16 +106,16 @@ b{color:#ffc53d}
  <div class="ttl" style="margin:12px 0 0"><span data-i="publicRooms"></span><small data-i="tapJoin"></small></div>
  <div id="roomList"></div>
 </div>
-<div class="card">
+<div class="card solo">
  <div class="ttl"><span data-i="soloTitle"></span></div>
  <div class="g3"><button class="big main" data-mode="score" data-i="scoreAttack"></button><button class="big sec" data-mode="daily" data-i="daily"></button><button class="big sec" data-mode="bot" data-i="vsBot"></button></div>
  <div class="opts"><span data-i="botLvl"></span><span class="seg" id="lvlSeg"><button data-l="0" data-i="easy"></button><button data-l="1" data-i="normal"></button><button data-l="2" data-i="hard"></button></span>
   <button class="sec sm" data-mode="solo" data-i="practice"></button><button class="sec sm" data-mode="demo" data-i="watch"></button><button class="main sm" id="bLb">🏆 <span data-i="leaderboard"></span></button></div>
  <div id="recLine"></div>
 </div>
-<div class="opts"><button class="sec sm" id="sbtn2"></button><button class="sec sm" id="langBtn"></button></div>
-<details><summary data-i="rulesTitle"></summary><ul id="rules"></ul></details>
-<details><summary data-i="adv"></summary><div class="opts"><span data-i="seed"></span><input id="seed" size="8" inputmode="numeric"><button class="sec sm" id="bTips" data-i="tipsReset"></button></div></details>
+<div class="opts mainopts"><button class="sec sm" id="sbtn2"></button><button class="sec sm" id="langBtn"></button></div>
+<details class="rules"><summary data-i="rulesTitle"></summary><ul id="rules"></ul></details>
+<details class="adv"><summary data-i="adv"></summary><div class="opts"><span data-i="seed"></span><input id="seed" size="8" inputmode="numeric"><button class="sec sm" id="bTips" data-i="tipsReset"></button></div></details>
 </div></div>
 <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
