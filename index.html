@@ -63,6 +63,7 @@ ul{margin:8px 0 2px;padding-left:18px;color:#b8c0dc;font-size:13.5px;line-height
 b{color:#ffc53d}
 .hud{position:fixed;top:max(6px,env(safe-area-inset-top));right:6px;z-index:1;display:none;gap:6px}
 .hud button{padding:6px 11px;font-size:18px;background:#1c2340cc;box-shadow:none}
+.hud.mid{right:auto;left:50%;transform:translateX(-50%)}
 #chatBar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));z-index:3;display:none;flex-wrap:wrap;gap:6px;width:min(480px,94vw);
   background:rgba(15,20,42,.96);border:1px solid #34437c;border-radius:14px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #chatBar input{flex:1}.quick{display:flex;gap:6px;width:100%;overflow:auto}.quick button{padding:6px 10px;font-size:14px;background:#26326a;white-space:nowrap}
@@ -323,10 +324,10 @@ const I18N={
   noRoom:c=>`Room ${c} not found (already started or closed)`,slow:'Taking a while… some networks block P2P connections',connected:'Connected!',connLost:'Connection lost',
   full:'That room is full — pick another',err:e=>`Error: ${e}`,copied:'Link copied! Send it to your opponent',shareText:(n,c)=>`${n}'s room · code ${c}`,
   leave:'Leaving will disconnect the online match. Leave?',
-  tips:{start:'Match 3 tiles — they won\'t vanish, they CRYSTALLIZE. Grow crystals, then detonate them all at once!',
-   cryst:'Crystallized! Make another same-color 3-match next to it to grow the blob (6 cells ×2 · 9 cells ×4).',
-   fuse:'⚡ Touching crystals of different colors blow up together. Hold a crystal to preview, release to ignite.',
-   land:'Garbage! 1-cell shards can be dragged — stick them to a same-color blob or chain them to send them back.'}},
+  tips:{start:'Matched tiles don\'t vanish — they crystallize. Grow crystals, then detonate them at once!',
+   cryst:'Crystallized! Another same-color 3-match next to it grows the blob (6 cells ×2, 9 ×4).',
+   fuse:'⚡ Touching crystals of different colors blow up together. Hold to preview, release to ignite.',
+   land:'Garbage! Drag 1-cell shards onto a same-color blob, or chain them to send them back.'}},
  ko:{tag:'맞추면 굳는다. 키워서, 한 번에 터뜨려라.',onlineTitle:'⚡ 온라인 1:1 대전',lobbyConn:'로비 연결 중…',online:n=>`접속 ${n}명`,
   nick:'닉네임',public:'공개',private:'비공개',create:'방 만들기',codePh:'코드',join:'입장',share:'🔗 링크 보내기',waiting:'상대를 기다리는 중',
   roomPubOn:'공개 방 — 아래 목록에 떠요 · 코드·링크로도 들어와요',roomPubOff:'비공개 방 — 코드·링크로만 들어와요',
@@ -357,15 +358,15 @@ const I18N={
   noRoom:c=>`방 ${c} 이(가) 없어요 (이미 시작했거나 닫힌 방)`,slow:'연결이 오래 걸려요… 네트워크 환경에 따라 막힐 수 있어요',connected:'연결됨!',connLost:'연결이 끊겼어요',
   full:'방이 이미 찼어요. 다른 방을 골라 주세요',err:e=>`오류: ${e}`,copied:'링크 복사됨! 상대에게 보내세요',shareText:(n,c)=>`${n}의 방 · 코드 ${c}`,
   leave:'나가면 온라인 연결이 끊겨요. 나갈까요?',
-  tips:{start:'타일 3개를 맞추면 사라지지 않고 굳는다! 굳은 결정을 키워서 한 번에 터뜨리자',
-   cryst:'굳었다! 그 옆에 같은 색 3매치를 또 하면 덩어리가 커지고 배율이 오른다 (6칸 ×2 · 9칸 ×4)',
-   fuse:'⚡ 다른 색 결정이 닿으면 같이 터진다. 결정을 누르면 미리보기, 떼면 점화',
-   land:'방해 조각! 1칸짜리는 밀어서 옮길 수 있다 — 같은 색에 붙이거나 연쇄에 섞어 되돌려 보내자'}}};
+  tips:{start:'맞춘 타일은 사라지지 않고 굳는다. 결정을 키워서 한 번에 터뜨리자!',
+   cryst:'굳었다! 그 옆에 같은 색 3매치를 또 하면 덩어리가 커진다 (6칸 ×2 · 9칸 ×4)',
+   fuse:'⚡ 다른 색 결정이 닿으면 같이 터진다. 누르면 미리보기, 떼면 점화',
+   land:'방해 조각! 1칸짜리는 밀어서 같은 색에 붙이거나 연쇄에 섞어 되돌려 보내자'}}};
 let LANG=localStorage.getItem('fc_lang')==='ko'?'ko':'en';
 function t(k,...a){const v=I18N[LANG][k]??I18N.en[k];return typeof v==='function'?v(...a):v}
 
 const cv=$('c'),ctx=cv.getContext('2d'),hud=$('hud'),menu=$('menu');
-const NW=CFG.W,NH=CFG.H,CS=46,BW=NW*CS,BH=NH*CS,LBX=6,LBY=98,PW=BW+12,PH=LBY+BH+30; // 보드 패널 로컬 좌표
+const NW=CFG.W,NH=CFG.H,CS=46,BW=NW*CS,BH=NH*CS,LBX=6,LBY=98,PW=BW+12,PH=LBY+BH+50; // 보드 패널 로컬 좌표
 const COL=['#ff5168','#ffc53d','#36dd88','#3aa8ff','#b56cff'],COLD=['#b2233d','#a87708','#13915a','#1666b8','#6d32b8'];
 const clean=(s,n)=>String(s==null?'':s).replace(/[\u0000-\u001f\u007f]/g,'').slice(0,n);
 let match=null,mode='attract',bots=[],humans=[],seedVal=0,frameT=0,popSnd=0,LAY=null,scale=1,dpr=1,endT=0,newRec=false;
@@ -395,12 +396,13 @@ function tipTick(){if(tip&&frameT-tip.t>400)tip=null;if(!tip&&tipQ.length)tip={k
 
 // --- 레이아웃: 가로 = 나란히(내 보드 왼쪽) / 세로(모바일) = 내 보드 크게 + 상대 작게 / 스코어 어택 = 보드 하나 ---
 function layout(){const me=humans.length?humans[0]:0,P=[],land=innerWidth>=innerHeight,s=404/PW;
-  if(isScore()){P[0]=land?{x:150,y:4,s:1}:{x:8,y:118,s};P[1]={x:-9999,y:0,s:.1};return land?{vw:960,vh:620,P,info:{x:735,y:LBY+20,mode:'score'}}:{vw:420,vh:118+PH*s+4,P,info:{x:210,y:24,mode:'scoreTop'}}}
-  if(land){P[me]={x:34,y:4,s:1};P[1-me]={x:546,y:4,s:1};return{vw:960,vh:620,P,info:{x:480,y:LBY+6,mode:'wide'}}}
+  if(isScore()){P[0]=land?{x:150,y:4,s:1}:{x:8,y:118,s};P[1]={x:-9999,y:0,s:.1};return land?{vw:960,vh:640,P,info:{x:735,y:LBY+20,mode:'score'}}:{vw:420,vh:118+PH*s+4,P,info:{x:210,y:24,mode:'scoreTop'}}}
+  if(land){P[me]={x:34,y:4,s:1};P[1-me]={x:546,y:4,s:1};return{vw:960,vh:640,P,info:{x:480,y:LBY+6,mode:'wide'}}}
   const ms=.5;P[1-me]={x:8,y:6,s:ms};P[me]={x:8,y:PH*ms+14,s};
   return{vw:420,vh:PH*ms+18+PH*s,P,info:{x:8+PW*ms+(412-PW*ms)/2,y:52,mode:'side'}}}
 function resize(){LAY=layout();dpr=Math.min(2,window.devicePixelRatio||1);scale=Math.min(innerWidth/LAY.vw,innerHeight/LAY.vh);
-  cv.style.width=LAY.vw*scale+'px';cv.style.height=LAY.vh*scale+'px';cv.width=Math.round(LAY.vw*scale*dpr);cv.height=Math.round(LAY.vh*scale*dpr);bgKey=''}
+  cv.style.width=LAY.vw*scale+'px';cv.style.height=LAY.vh*scale+'px';cv.width=Math.round(LAY.vw*scale*dpr);cv.height=Math.round(LAY.vh*scale*dpr);bgKey='';
+  hud.classList.toggle('mid',LAY.info.mode==='wide')} // 가로 대전 화면에선 버튼을 두 판 사이 위로(상대 게이지 안 가리게)
 addEventListener('resize',resize);
 const toG=(p,x,y)=>{const l=LAY.P[p];return[l.x+x*l.s,l.y+y*l.s]};
 const cellXY=(p,i)=>toG(p,LBX+(i%NW)*CS+CS/2,LBY+((i/NW)|0)*CS+CS/2);
@@ -561,15 +563,13 @@ function drawPanel(b,p){const info=b.info(),T=b.t,bx=LBX,by=LBY,mine=p===meIdx()
   if(b.canAct()&&mine&&ui.hover&&ui.hover.p===p&&b.cells[ui.hover.i].k===CRYS)pv=chainPreview(b,ui.hover.i);
   if(pv){ctx.fillStyle=`rgba(255,255,255,${.22+.14*Math.sin(frameT*.25)})`;for(const i of pv.set){const[x,y]=pos(b,i);ctx.fillRect(x,y,CS,CS)}}
   if(fx.flash[p]){ctx.globalCompositeOperation='lighter';ctx.fillStyle=`rgba(255,210,120,${fx.flash[p]*.035})`;ctx.fillRect(bx,by,BW,BH);ctx.globalCompositeOperation='source-over'}
-  // 첫 판 안내 한 줄
-  if(mine&&tip){const a=Math.min(1,(frameT-tip.t)/15,(400-(frameT-tip.t))/30);if(a>0){ctx.globalAlpha=a;ctx.font='bold 15px sans-serif';const lines=wrapText(t('tips')[tip.k],BW-40),hh=lines.length*20+18;
-    ctx.fillStyle='rgba(8,10,24,.88)';rr(bx+10,by+BH-hh-10,BW-20,hh,12);ctx.fill();ctx.strokeStyle='#ffd257';ctx.lineWidth=2;ctx.stroke();
-    ctx.fillStyle='#ffe9a8';ctx.textAlign='center';lines.forEach((l,k)=>ctx.fillText(l,bx+BW/2,by+BH-hh-10+19+k*20));ctx.globalAlpha=1}}
   ctx.restore();
   if(ui.sel&&ui.sel.p===p){const[x,y]=pos(b,ui.sel.i);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.strokeRect(x+2,y+2,CS-4,CS-4)}
   // 하단 안내
   ctx.textAlign='center';ctx.font='bold 15px sans-serif';
   if(pv){const c=pv.ch;ctx.fillStyle='#ffe25a';ctx.fillText(t('preview',c.hop.size,c.cells,c.maxMult,Math.round(c.attack*match.sdMult()),c.garb),bx+BW/2,by+BH+20,BW+10)}
+  else if(mine&&tip&&frameT-tip.t<400){ctx.globalAlpha=Math.min(1,(frameT-tip.t)/12,(400-(frameT-tip.t))/30);ctx.font='bold 14px sans-serif';ctx.fillStyle='#ffe9a8'; // 첫 판 안내: 판을 가리지 않게 판 아래 두 줄
+    wrapText('💡 '+t('tips')[tip.k],BW+8).slice(0,2).forEach((l,k)=>ctx.fillText(l,bx+BW/2,by+BH+19+k*19));ctx.globalAlpha=1}
   else if(b.noMoves&&b.canAct()&&mine){ctx.fillStyle='#ff8a8a';ctx.fillText(t('noMoves'),bx+BW/2,by+BH+20,BW+10)}
   if(b.dead){ctx.fillStyle='rgba(10,0,0,.6)';ctx.fillRect(bx,by,BW,BH);ctx.fillStyle='#ff6b6b';ctx.font='900 36px sans-serif';ctx.fillText('TOP OUT',bx+BW/2,by+BH/2)}
   // 한 줄 채팅 말풍선
@@ -626,8 +626,9 @@ function render(){ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);drawBg();if(!mat
     ctx.globalAlpha=go?1-k:1;ctx.font=`900 ${Math.round(v/(go?6:4.5)*(1.35-.35*Math.min(1,k*3)))}px sans-serif`;ctx.lineJoin='round';ctx.lineWidth=12;ctx.strokeStyle='rgba(0,0,0,.8)';
     ctx.strokeText(txt,v/2,cy);ctx.fillStyle=go?'#ffe25a':'#ffffff';ctx.fillText(txt,v/2,cy);ctx.globalAlpha=1}
   if(mode==='online'){
-    if(NET.ls&&NET.ls.desync>=0){ctx.fillStyle='#ff5050';ctx.font='bold 13px sans-serif';ctx.fillText(t('desync',NET.ls.desync),v/2,12)}
-    else if(NET.stall>20&&!NET.lost&&match.winner<0){ctx.fillStyle='#ffd27a';ctx.font='bold 14px sans-serif';ctx.fillText(t('waitOpp'),v/2,12)}
+    const sy=LAY.info.mode==='wide'?70:12;
+    if(NET.ls&&NET.ls.desync>=0){ctx.fillStyle='#ff5050';ctx.font='bold 13px sans-serif';ctx.fillText(t('desync',NET.ls.desync),v/2,sy,130)}
+    else if(NET.stall>20&&!NET.lost&&match.winner<0){ctx.fillStyle='#ffd27a';ctx.font='bold 14px sans-serif';ctx.fillText(t('waitOpp'),v/2,sy,130)}
     if(NET.lost){ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(0,0,v,LAY.vh);ctx.fillStyle='#fff';ctx.font=`bold ${Math.round(v/24)}px sans-serif`;ctx.fillText(t('lost'),v/2,cy-10);
       ctx.font=`${Math.round(v/48)+6}px sans-serif`;ctx.fillText(t('tapMenu'),v/2,cy+30);return}}
   if(match.winner>=0&&endT)drawResult()}
